@@ -17,6 +17,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <array>  // ssasr-nx (2026-12-01)
 #include <vector>
 
 #include <plume_render_interface.h>
@@ -27,7 +28,14 @@ namespace renut::gpu {
 
 constexpr uint32_t kFramesInFlight = 2;
 constexpr uint32_t kTextureDescriptorCount = 8192;
-constexpr uint32_t kSamplerDescriptorCount = 1024;  // vivapinata-nx: 256 before the families below
+// vivapinata-nx: 256 before the families below; asura-nx: 1024 before.
+#if defined(PLUME_DEKO3D)
+constexpr uint32_t kSamplerDescriptorCount = 4096;  // Maxwell TSC max (12-bit sampler ID in DkResHandle)
+#else
+// renut-ultimate (port 310's hardening): 1024 as before off deko3d: plume_d3d12.cpp's sampler heap holds 1024
+// (SamplerDescriptorHeapSize), and 2048 stopped the PC's D3D12 start ("Allocator was unable to find free space").
+constexpr uint32_t kSamplerDescriptorCount = 1024;
+#endif
 constexpr uint32_t kInvalidDescriptor = UINT32_MAX;
 
 // Fixed bindless slots. The table is shared by the 2D, 3D and cube arrays the
@@ -169,6 +177,14 @@ struct VideoState {
   std::unique_ptr<plume::RenderDescriptorSet> sampler_set;
   std::vector<bool> texture_slot_used;
   uint32_t texture_slots_in_use = 0;  // dynamic slots taken (TextureSlotsInUseLocked)
+  // ssasr-nx (2026-12-01, the Sunshine Tour shader work): each slot's level-0 query size (what the texture size buffer
+  // has for it: width, height, depth or layers; deko3d only, zeros elsewhere), and a count of the changes to it
+  // (TextureSlotDimsLocked, render/draw.cpp's stacked layer counts and texel step sizes).
+  std::vector<std::array<uint32_t, 3>> texture_slot_dims;
+  // (texture_slot_dims_epoch: g_texture_slot_dims_epoch since 2026-12-09)
+  // pgr4-nx (2026-12-08, A/B 503): per slot, whether its width and height are known and at most 16384 (the texel step
+  // words' test at scale code 0), kept with the sizes (TextureSlotDimsOk: one byte read instead of a call a word).
+  std::vector<uint8_t> texture_slot_dims_ok;
   std::vector<bool> sampler_slot_used;
   std::unique_ptr<plume::RenderTexture> null_texture;
   std::unique_ptr<plume::RenderTextureView> null_texture_view;
@@ -180,6 +196,14 @@ struct VideoState {
   std::unique_ptr<plume::RenderTexture> poison_texture;
   std::unique_ptr<plume::RenderTextureView> poison_texture_view;
   bool null_texture_initialized = false;
+  // ssasr-nx (2026-12-01, the Sunshine Tour shader work): the GPU's reciprocal table (rcp_table_cs), dispatched in the
+  // first command list and read once its slot's frame has run (plume::Deko3DSetRcpTable).
+  bool rcp_table_requested = false;
+  int rcp_table_slot = -1;
+  std::unique_ptr<plume::RenderBuffer> rcp_table_buffer;
+  std::unique_ptr<plume::RenderDescriptorSet> rcp_table_set;
+  std::unique_ptr<plume::RenderBuffer> rcp_mantissa_buffer;
+  std::unique_ptr<plume::RenderDescriptorSet> rcp_mantissa_set;
   std::unique_ptr<plume::RenderSampler> linear_clamp_sampler;
   std::unique_ptr<plume::RenderSampler> point_clamp_sampler;
 
@@ -198,10 +222,26 @@ struct VideoState {
   // Depth resolves (draw.cpp): [0] single-sampled source, [1] multisampled.
   std::unique_ptr<plume::RenderShader> depth_resolve_ps[2];
   std::unique_ptr<plume::RenderShader> resolve_copy_ps;  // banjo-nx (2026-10-18): DrawResolveCopy
+  std::unique_ptr<plume::RenderShader> stencil_from_colour_ps;  // port 550: EdramStencilFromColourLocked
   std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> resolve_copy_pipelines;  // by format
+  // Port 752 (renut_ms_resolve_draw; made only with it): [0] 2x, [1] 4x; the pipelines by format * 2 + (1 for 2x).
+  std::unique_ptr<plume::RenderShader> resolve_ms_ps[2];
+  std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> resolve_ms_pipelines;
   // halo3-nx (2026-11-03): SyncColorViewLocked's, by the target's format.
   std::unique_ptr<plume::RenderShader> view_fp10_encode_ps;
   std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> view_fp10_encode_pipelines;
+  // asura-nx (asura_renut_view_sync_32bpp): the other 32bpp EDRAM pairs, by the target's format; made only with the
+  // key on.
+  std::unique_ptr<plume::RenderShader> view_fp10_encode_1x_ps;
+  std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> view_fp10_encode_1x_pipelines;
+  std::unique_ptr<plume::RenderShader> view_fp10_decode_ps;
+  std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> view_fp10_decode_pipelines;
+  std::unique_ptr<plume::RenderShader> view_fp10_decode_m0_ps;
+  std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> view_fp10_decode_m0_pipelines;
+  // S4ep2-XBLA-nx (s4ep2_view_sync_32float, with asura_renut_view_sync_32bpp): the 32_FLOAT pairs, by the target's
+  // format; made only with both keys on.
+  std::unique_ptr<plume::RenderShader> s4ep2_view_bits_ps;
+  std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> s4ep2_view_bits_pipelines;
   // blur-nx (2026-11-10, port 76; its key 216: blur_renut_sample_grid_resolve) and its pipelines by destination format.
   std::unique_ptr<plume::RenderShader> sample_grid_resolve_ps;
   std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> sample_grid_pipelines;
@@ -219,6 +259,10 @@ struct VideoState {
   // shader (depth_resolve_float_ps).
   std::unique_ptr<plume::RenderShader> sasrt_depth_float_ps;
   std::unique_ptr<plume::RenderPipeline> sasrt_depth_float_pipeline;
+  // dmc_devil-nx (e3cbf45e, its A/B 261): the same with one target, the float alone (a framebuffer of the destination
+  // only, no words target bound). Made only with dmc_gpu_depth_resolve_float_only_fb on (render/draw.cpp's
+  // ResolveDepth); null otherwise, which leaves every depth resolve as before.
+  std::unique_ptr<plume::RenderPipeline> sasrt_depth_float_only_pipeline;
   // Host mip levels of scaled resolve destinations (textures.cpp); null when
   // it failed to build, which leaves them single-level.
   std::unique_ptr<plume::RenderShader> texture_mip_ps;
@@ -228,6 +272,10 @@ struct VideoState {
   // Expands point-list draws into point sprites (pipeline.cpp); null like
   // rectangle_list_gs, which leaves them single-pixel points.
   std::unique_ptr<plume::RenderShader> point_sprite_gs;
+  // ilomilo-nx (2026-11-25, ilomilo_renut_gs_no_clip): the two without the clip distance, for the draws whose vertex
+  // shader writes none (pipeline.cpp); null when the key is off or without geometry shader support.
+  std::unique_ptr<plume::RenderShader> rectangle_list_noclip_gs;
+  std::unique_ptr<plume::RenderShader> point_sprite_noclip_gs;
 
   // Layout of the recompiled guest shaders (see pipeline.h).
   std::unique_ptr<plume::RenderPipelineLayout> draw_layout;
@@ -282,6 +330,30 @@ struct VideoState {
   // (texel_readback_cs, in target_readback_layout).
   std::unique_ptr<plume::RenderShader> texel_readback_cs;
   std::unique_ptr<plume::RenderPipeline> texel_readback_pipeline;
+  // ssasr-nx (2026-12-01, deko3d only): the GPU's reciprocals of 1 .. 16384 (render/draw.cpp RequestRcpTableLocked).
+  std::unique_ptr<plume::RenderShader> rcp_table_cs;
+  std::unique_ptr<plume::RenderPipeline> rcp_table_pipeline;
+  // ssasr-nx (2026-12-01, the second set): the GPU's reciprocal of every significand and its test values
+  // (rcp_mantissa_cs; plume::Deko3DGpuRcp).
+  std::unique_ptr<plume::RenderShader> rcp_mantissa_cs;
+  std::unique_ptr<plume::RenderPipeline> rcp_mantissa_pipeline;
+  // ssasr-nx (2026-12-01, the present work): the scan-out through the gamma table by the compute engine (present_lut_cs,
+  // ssasr_present_compute): its layout and pipeline, a storage descriptor for each swapchain image and a table buffer and
+  // set for each frame slot (the table version each holds); the check's target, framebuffer, readbacks and the slot
+  // whose check waits.
+  std::unique_ptr<plume::RenderShader> present_lut_cs;
+  std::unique_ptr<plume::RenderPipelineLayout> present_cs_layout;
+  std::unique_ptr<plume::RenderPipeline> present_cs_pipeline;
+  std::vector<uint32_t> present_cs_image_slots;  // a bindless slot for each swapchain image, its load / store descriptor
+  std::vector<bool> present_cs_image_written;   // the slot's descriptor is the image's (cleared at each swapchain build)
+  std::unique_ptr<plume::RenderBuffer> present_cs_table[kFramesInFlight];
+  std::unique_ptr<plume::RenderDescriptorSet> present_cs_table_set[kFramesInFlight];
+  uint32_t present_cs_table_version[kFramesInFlight] = {};
+  std::unique_ptr<plume::RenderTexture> present_check_target;
+  std::unique_ptr<plume::RenderFramebuffer> present_check_framebuffer;
+  std::unique_ptr<plume::RenderBuffer> present_check_readback[2];
+  uint32_t present_check_width = 0, present_check_height = 0, present_check_row = 0;
+  int present_check_slot = -1;
   std::unique_ptr<plume::RenderDescriptorSet> texel_readback_set[kFramesInFlight];
   const plume::RenderBuffer *texel_readback_set_buffer[kFramesInFlight] = {};
 
@@ -326,6 +398,9 @@ inline VideoState &State() {
   return s ? *s : StateSlow();
 }
 
+// pgr4-nx (2026-12-09): the slots' dims epoch (Video::TextureSlotDimsEpochLocked): moved by any slot's size change;
+// never reset (a new VideoState keeps counting), so a kept answer never meets an old number again.
+extern uint64_t g_texture_slot_dims_epoch;
 class Video {
 public:
   // UI thread. Creates the plume device, swapchain and renderer pipelines.
@@ -354,6 +429,9 @@ public:
   // and banjo_deko3d_latency_trim's 10 s report line (empty when off).
   static void NotePresentingSwap(uint64_t swap);
   static std::string LatencyTrimReport();
+  // pgr4-nx (2026-12-07, renut_present_cpu_acquire; backend/present.cpp): the render thread's waits at its presents, the
+  // 10 s line (atomics: any thread; empty with no present).
+  static std::string PresentWaitReport();
   // banjo-nx (2026-10-19, latency batch 3, renut_engine/display_sync.cpp): the guest presents so far, and whether the
   // GPU has finished the frame of the 'index'-th (1-based): 1 yes, 0 not yet, -1 unknown (no such present, or a back
   // end without fence copies). Any thread; PresentDone never waits.
@@ -379,8 +457,12 @@ public:
   // kick to the GPU, and the open list ends here when it holds enough draws. And a draw recorded into the open list.
   static void KickLocked();
   static void NoteDrawLocked();
-  static plume::RenderCommandList *CommandListLocked();
-  static UploadRing &UploadsLocked();
+  // pgr4-nx (2026-12-09, the inlining pass): both inline (State() is; they were calls into video.cpp).
+  static plume::RenderCommandList *CommandListLocked() { return State().command_list; }
+  static UploadRing &UploadsLocked() {
+    auto &s = State();
+    return s.uploads[s.frame];
+  }
 
   // blur-nx (2026-11-17, audit #4, blur_renut_texture_pool): a render-target image given back (reused once the in-flight
   // frames are done with it), and one of the same description taken from the pool (null: none there; make one).
@@ -395,6 +477,16 @@ public:
                                    plume::RenderTextureView *view);
   // Rewritten to the null texture once the in-flight frames are done with it.
   static void FreeTextureSlotLocked(uint32_t slot);
+  // ssasr-nx (2026-12-01): slot's level-0 query size as the shaders' texture size buffer has it (3 words; zeros for a
+  // slot out of range or off deko3d), and a count that changes whenever any slot's size does.
+  static const uint32_t *TextureSlotDimsLocked(uint32_t slot);
+  // pgr4-nx (2026-12-08, A/B 503): the slots' TextureSlotDimsOk bytes and their count (render thread; valid once the
+  // null textures are made).
+  static const uint8_t *TextureSlotDimsOkLocked(uint32_t &count);
+  // pgr4-nx (2026-12-09, the inlining pass): inline, g_texture_slot_dims_epoch (above the class): the fast draw's
+  // spec test called into video.cpp for it at every draw (152 bytes with State()'s guard; 563 measured
+  // -0.77 % for the call left out by another route).
+  static uint64_t TextureSlotDimsEpochLocked() { return g_texture_slot_dims_epoch; }
   // The bindless texture slots taken (freed ones count until the in-flight
   // frames are done with them).
   static uint32_t TextureSlotsInUseLocked();

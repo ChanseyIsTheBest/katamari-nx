@@ -11,6 +11,7 @@
 #include <rex/cvar.h>
 #include <rex/hook.h>
 #include <rex/ppc.h>
+#include <rex/kernel/guest_block_hook.h>  // game-code batch 4, idea 256
 #include <rex/system/xthread.h>  // culdcept-nx: SetGuestWaitHook
 
 #include "renut_engine/gpu/log.h"
@@ -55,6 +56,12 @@ bool g_running = false;
 // A hook that reads 0 while another thread inserts one runs it at its next call; on the inserting thread the count is
 // in program order.
 std::atomic<size_t> g_waiting{0};
+// Under g_mutex, after g_callbacks changed. Game-code batch 4, idea 256: while one waits, a thread's kernel waits are full
+// ones (which run the callbacks, SetGuestWaitHook).
+void SetWaitingLocked() {
+  g_waiting.store(g_callbacks.size(), std::memory_order_release);
+  rex::kernel::SetWaitGate(rex::kernel::kWaitGateCallbacks, !g_callbacks.empty());
+}
 
 } // namespace
 
@@ -70,7 +77,7 @@ void InsertCallback(u32 function, u32 context) {
     std::lock_guard lock(g_mutex);
     seq = ++g_last_seq;
     g_callbacks.push_back({seq, function, context});
-    g_waiting.store(g_callbacks.size(), std::memory_order_release);
+    SetWaitingLocked();
   }
   // The linear textures of the work before it are read now, not when the
   // command list is submitted: after the callback the game may rewrite them
@@ -94,7 +101,8 @@ bool HookFastPathsInit() {
 }
 
 void RunReadyCallbacks() {
-  if (HookFastPathsOn() && g_waiting.load(std::memory_order_acquire) == 0)
+  // ssasr-nx (2026-11-27): relaxed (was acquire): a nonzero count goes on to the lock below, which orders the list.
+  if (HookFastPathsOn() && g_waiting.load(std::memory_order_relaxed) == 0)
     return;  // banjo-nx (from sa2-nx): nothing inserted and not run
   const uint64_t reached = render_thread::CallbacksReached();
   std::vector<Callback> ready;
@@ -106,7 +114,7 @@ void RunReadyCallbacks() {
       ready.push_back(g_callbacks.front());
       g_callbacks.pop_front();
     }
-    g_waiting.store(g_callbacks.size(), std::memory_order_release);
+    SetWaitingLocked();
     g_running = true;
   }
   for (const Callback &callback : ready) {

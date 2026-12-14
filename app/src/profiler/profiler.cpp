@@ -4,6 +4,7 @@
 
 #include <rex/cvar.h>
 #include <rex/platform.h>
+#include <rex/system/wait_registry.h>  // port 592: g_objects_on
 
 #include <array>
 #include <atomic>
@@ -40,6 +41,12 @@ REXCVAR_DEFINE_INT32(banjo_stall_watch_seconds, 1, "Nuts&Bolts/Profiler",
     .range(0, 60)
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // blur-nx (2026-11-14, the boot black screen; profiler/switch_stall_watch.h).
+// Port 592 (Theft4-NX U45, ffaa3ac): rex/system/wait_registry.h g_objects_on.
+REXCVAR_DEFINE_BOOL(banjo_stall_watch_critsec_owner, true, "Nuts&Bolts/Profiler",
+    "[Switch] With banjo_stall_watch_waits: a dump shows, for a wait on an event inside a guest critical section "
+    "(RtlEnterCriticalSection's slow path), the section's lock count, recursion and owner by thread name (each blocking "
+    "wait also notes its object's address and the thread's KTHREAD).")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_stall_watch_waits, true, "Nuts&Bolts/Profiler",
     "[Switch] With the stall watchdog: each dump lists the guest threads blocked in a wait, on what and for how long, "
     "and whether that object was set after the wait began (each blocking wait and each set or release is noted).")
@@ -178,11 +185,40 @@ std::string ThreadCpuUsage() {
   return out;
 }
 
+// deadpool-nx (v1.0.2, f09e21e7).
+ProcessCpuUsage QueryProcessCpuUsage() {
+  ProcessCpuUsage out;
+#if REX_PLATFORM_SWITCH
+  static std::mutex s_cpu_mutex;
+  static uint64_t s_last_thread_ticks = 0;
+  static uint64_t s_last_wall_ticks = 0;
+  static ProcessCpuUsage s_cached{};
+  std::lock_guard<std::mutex> lock(s_cpu_mutex);
+  const uint64_t wall = armGetSystemTick();
+  const uint64_t freq = armGetSystemTickFreq();
+  if (s_last_wall_ticks == 0 || wall - s_last_wall_ticks >= freq) {
+    const uint64_t ticks = os::switch_cpu_profiler::TotalThreadTicks();
+    if (s_last_wall_ticks != 0 && wall > s_last_wall_ticks && ticks >= s_last_thread_ticks) {
+      const double pct = 100.0 * double(ticks - s_last_thread_ticks) / double(wall - s_last_wall_ticks);
+      s_cached.valid = true;
+      s_cached.pct_one_core = pct;
+      s_cached.pct_four_cores = pct / 4.0;
+    }
+    s_last_thread_ticks = ticks;
+    s_last_wall_ticks = wall;
+  }
+  out = s_cached;
+#endif
+  return out;
+}
+
 void Start() {
 #if REX_PLATFORM_SWITCH
   os::switch_cpu_profiler::SetSlowFrameThreshold(
       static_cast<uint32_t>(REXCVAR_GET(banjo_slow_frame_profile_ms)));
   os::switch_cpu_profiler::Start(REXCVAR_GET(banjo_cpu_profiler));
+  rex::system::waitreg::g_objects_on.store(REXCVAR_GET(banjo_stall_watch_critsec_owner),
+                                           std::memory_order_relaxed);  // port 592 (before the waits are noted)
   os::switch_stall_watch::Start(static_cast<double>(REXCVAR_GET(banjo_stall_watch_seconds)),
                                 static_cast<double>(REXCVAR_GET(banjo_stall_watch_quiet_seconds)),
                                 REXCVAR_GET(banjo_stall_watch_waits));

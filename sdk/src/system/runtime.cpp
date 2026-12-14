@@ -212,7 +212,8 @@ X_STATUS Runtime::Setup(const rex::PPCImageInfo& image_info, RuntimeConfig confi
 
   if (!function_dispatcher_->InitializeFunctionTable(image_info.code_base, image_info.code_size,
                                                      image_info.image_base, image_info.image_size,
-                                                     /*is_entrypoint=*/true)) {
+                                                     /*is_entrypoint=*/true,
+                                                     image_info.function_table_base)) {
     REXSYS_ERROR("Failed to initialize function table");
     Shutdown();
     return X_STATUS_UNSUCCESSFUL;
@@ -301,6 +302,20 @@ bool Runtime::SetupVfs() {
     REXSYS_WARN("Runtime::SetupVfs: No game_data_root specified, skipping VFS setup");
     return true;
   }
+#if defined(__SWITCH__)
+  {
+    std::string g_str = game_data_root_.string();
+    if (g_str.rfind("sdmc:/", 0) == 0) {
+      game_data_root_ = g_str.substr(5);
+    }
+    if (!update_data_root_.empty()) {
+      std::string u_str = update_data_root_.string();
+      if (u_str.rfind("sdmc:/", 0) == 0) {
+        update_data_root_ = u_str.substr(5);
+      }
+    }
+  }
+#endif
 
   auto abs_game_root = std::filesystem::absolute(game_data_root_);
   if (!std::filesystem::exists(abs_game_root)) {

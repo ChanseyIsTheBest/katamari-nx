@@ -28,6 +28,11 @@
 #include <rex/string/utf8.h>
 
 REXCVAR_DECLARE(bool, vfs_redo_index);
+// deadpool-nx (v1.0.1, 25a2e309): the error_code forms (Horizon's file system throws on an I/O error, port 203).
+REXCVAR_DEFINE_BOOL(deadpool_host_path_device_no_throw, true, "Filesystem",
+                    "deadpool-nx: a host folder's device checks and makes its folder with the error_code forms, so an "
+                    "I/O error is a missing folder, not an exception. false: the throwing forms, as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace rex::filesystem {
 
@@ -76,7 +81,20 @@ HostPathDevice::HostPathDevice(const std::string_view mount_path,
 HostPathDevice::~HostPathDevice() = default;
 
 bool HostPathDevice::Initialize() {
-  if (!std::filesystem::exists(host_path_)) {
+  static const bool no_throw = REXCVAR_GET(deadpool_host_path_device_no_throw);
+  if (no_throw) {
+    std::error_code ec;
+    if (!std::filesystem::exists(host_path_, ec) || ec) {
+      if (!read_only_) {
+        // Create the path.
+        ec.clear();
+        std::filesystem::create_directories(host_path_, ec);
+      } else {
+        REXFS_ERROR("Host path does not exist");
+        return false;
+      }
+    }
+  } else if (!std::filesystem::exists(host_path_)) {
     if (!read_only_) {
       // Create the path.
       std::filesystem::create_directories(host_path_);
@@ -278,7 +296,13 @@ Entry* HostPathDevice::ResolvePath(const std::string_view path) {
 }
 
 void HostPathDevice::PopulateEntry(HostPathEntry* parent_entry) {
-  auto child_infos = rex::filesystem::ListFiles(parent_entry->host_path());
+  // Port 548 (fnxf_xiii-2, 2026-11-18, its save menu: ~185 ms to mount each save's folder of 129 files): a writable
+  // device (a save or profile container) is listed quickly (names, types and sizes in one directory read; each entry's
+  // timestamps from the disk when they are first asked for); the game's own read-only files keep the full listing (and
+  // their index).
+  const bool quick = !read_only_;
+  auto child_infos = quick ? rex::filesystem::ListFilesQuick(parent_entry->host_path())
+                           : rex::filesystem::ListFiles(parent_entry->host_path());
   // rr6-nx (2026-11-21): children in AnswerRank's order, so Entry::GetChild finds a re-encoded file before
   // NAME.lz4b of the same game name (the VFS index keeps this order).
   std::stable_sort(child_infos.begin(), child_infos.end(), [](const auto& a, const auto& b) {
@@ -287,6 +311,8 @@ void HostPathDevice::PopulateEntry(HostPathEntry* parent_entry) {
   for (auto& child_info : child_infos) {
     auto child = HostPathEntry::Create(this, parent_entry,
                                        parent_entry->host_path() / child_info.name, child_info);
+    if (quick && child && !child_info.write_timestamp)
+      child->MarkTimesPending();  // port 548: no times in a quick listing
     parent_entry->children_.push_back(std::unique_ptr<Entry>(child));
     g_inputs_in_tree.fetch_add(1, std::memory_order_relaxed);
 

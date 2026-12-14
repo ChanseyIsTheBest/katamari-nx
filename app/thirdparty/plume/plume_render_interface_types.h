@@ -183,6 +183,10 @@ namespace plume {
         R5G6B5_UNORM,
         R5G5B5A1_UNORM,
         R4G4B4A4_UNORM,
+        // dmc_devil-nx (DMC-15, renut's dmc_renut_hw_srgb_rgba8): sRGB views of RGBA8 / BGRA8 images. deko3d only (the
+        // other back ends never get them); after the others, so no earlier value moves.
+        R8G8B8A8_UNORM_SRGB,
+        B8G8R8A8_UNORM_SRGB,
         MAX
     };
 
@@ -470,7 +474,10 @@ namespace plume {
             DEPTH_TARGET = 1U << 1,
             STORAGE = 1U << 2,
             UNORDERED_ACCESS = 1U << 3,
-            CUBE = 1U << 4
+            CUBE = 1U << 4,
+            // pgr4-nx (2026-12-11, blacklight_reswitch's LSFG): deko3d: a render target without the hardware
+            // compression colour targets get (an image the copy and 2D engines read as plain texels). Others: ignored.
+            NO_COMPRESSION = 1U << 5
         };
     };
 
@@ -571,10 +578,12 @@ namespace plume {
             return 8;
         case RenderFormat::R8G8B8A8_TYPELESS:
         case RenderFormat::R8G8B8A8_UNORM:
+        case RenderFormat::R8G8B8A8_UNORM_SRGB:  // dmc_devil-nx
         case RenderFormat::R8G8B8A8_UINT:
         case RenderFormat::R8G8B8A8_SNORM:
         case RenderFormat::R8G8B8A8_SINT:
         case RenderFormat::B8G8R8A8_UNORM:
+        case RenderFormat::B8G8R8A8_UNORM_SRGB:  // dmc_devil-nx
         case RenderFormat::R16G16_TYPELESS:
         case RenderFormat::R16G16_FLOAT:
         case RenderFormat::R16G16_UNORM:
@@ -663,10 +672,12 @@ namespace plume {
         case RenderFormat::R32G32_SINT:
         case RenderFormat::R8G8B8A8_TYPELESS:
         case RenderFormat::R8G8B8A8_UNORM:
+        case RenderFormat::R8G8B8A8_UNORM_SRGB:  // dmc_devil-nx
         case RenderFormat::R8G8B8A8_UINT:
         case RenderFormat::R8G8B8A8_SNORM:
         case RenderFormat::R8G8B8A8_SINT:
         case RenderFormat::B8G8R8A8_UNORM:
+        case RenderFormat::B8G8R8A8_UNORM_SRGB:  // dmc_devil-nx
         case RenderFormat::R16G16_TYPELESS:
         case RenderFormat::R16G16_FLOAT:
         case RenderFormat::R16G16_UNORM:

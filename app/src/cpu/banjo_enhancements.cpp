@@ -231,11 +231,30 @@ REXCVAR_DEFINE_BOOL(switch_profile_stacks, false, "Banjo/Enhancements",
 REXCVAR_DEFINE_INT32(switch_profile_stacks_ms, 1, "Banjo/Enhancements",
                      "Switch: the SDK sampler's interval in milliseconds (1-100; each sample pauses one game thread)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// ssasr-nx (2026-11-27, loads batch M1: L30 with L28, L48, L78): read by name by the SDK's sampler too.
+REXCVAR_DEFINE_BOOL(switch_profile_addresses, false, "Banjo/Enhancements",
+                    "Switch: with switch_profile_stacks, each sample at a load or store also records the address it "
+                    "accesses (the instruction decoded, its registers from the paused thread): rex_profile.log's "
+                    "'addresses' section, by guest view and host region, a diagnostic")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // blur-nx (2026-11-17, the Renut audit's #29): read by name by the SDK's profiler thread (switch_perf.cpp).
 REXCVAR_DEFINE_BOOL(switch_perf_count_calls, true, "Banjo/Enhancements",
                     "Switch: the wrapped libnx calls (kicks, GPU mappings, cache cleans, yields and sleeps) counted for "
                     "the 10 s report's libnx line, a clock read and two atomics each. false skips that (a shipping "
                     "config that reads no reports)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+// Port 758 (NFSMW-Renut, StevensND): read by name by the SDK's overlay thread (switch_perf.cpp, OverlayMain).
+REXCVAR_DEFINE_BOOL(switch_overlay_own_thread, false, "Banjo/Enhancements",
+                    "Switch: Status Monitor's frame rate published by a thread of its own, not by the profiler's, which "
+                    "writes a report every 10 s at the lowest priority (the number can freeze for seconds in heavy scenes). "
+                    "Turn it on together with a NAME=0xF@3 in switch_thread_cores. false: the profiler's, as ever")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(switch_overlay_core_gap_ms, 20, "Banjo/Enhancements",
+                     "Switch: with a heavy game thread on the fourth core (a port's RexSwitchShareSystemCore), it runs on "
+                     "the other cores for this many milliseconds every 500, so that Status Monitor's own thread, which "
+                     "only runs there, gets a turn. 0: never. Nothing without such a thread and switch_overlay_own_thread")
+    .range(0, 100)
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 // The native copies of hot game functions (src/cpu/banjo_hot_guest.cpp, from sa2-nx): one key per function

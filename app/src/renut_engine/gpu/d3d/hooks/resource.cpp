@@ -24,6 +24,16 @@
 #include <cstring>
 #include <mutex>
 #include <unordered_set>
+// ilomilo-nx (2026-11-25): ilomilo_physical_census
+#include <chrono>
+#include <map>
+#include <memory>  // port 618: std::make_shared
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include <fmt/format.h>
+#include <rex/cvar.h>
+#include <rex/runtime.h>
 
 #include <rex/hook.h>
 
@@ -38,9 +48,12 @@
 #include "renut_engine/gpu/guest/guest_records.h"
 #include "renut_engine/gpu/log.h"
 #include "renut_engine/gpu/backend/render_thread.h"
+#include "renut_engine/gpu/backend/queued.h"  // port 618: FlushDeferredVertices (f3_resolve_lock_readback)
+#include "renut_engine/gpu/guest/callbacks.h"  // port 618: RunReadyCallbacks
 #include "renut_engine/gpu/guest/resources.h"
 #include "renut_engine/gpu/render/surfaces.h"
 #include "renut_engine/gpu/render/textures.h"
+#include "renut_engine/gpu/render/resolved_va_table.h"  // port 618: GuestPixelWord
 #include "renut_engine/gpu/backend/video.h"
 
 using namespace renut::gpu;
@@ -55,7 +68,57 @@ REX_IMPORT(__imp__MmAllocatePhysicalMemoryEx, MmAllocatePhysicalMemoryEx,
            u32(u32, u32, u32, u32, u32, u32));
 REX_IMPORT(__imp__MmFreePhysicalMemory, MmFreePhysicalMemory, void(u32, u32));
 
+// ilomilo-nx (2026-11-25, two players: guest physical memory ran out after two minutes on the menus): the live D3D
+// physical allocations by size and the game's caller (the hooked call's LR), the largest groups logged every 10 s.
+REXCVAR_DEFINE_BOOL(ilomilo_physical_census, false, "Nuts&Bolts/Debug",
+                    "Diagnostic: every 10 s, the D3D physical allocations still live, by size and the game's caller "
+                    "(a leak's caller grows)");
+
 namespace {
+
+namespace census {
+std::mutex g_mutex;
+std::unordered_map<u32, std::pair<u32, u32>> g_live;            // va -> (size, caller)
+std::map<std::pair<u32, u32>, std::pair<int64_t, uint64_t>> g_by;  // (size, caller) -> (live, made)
+int64_t g_next_ms = 0;
+
+void Add(u32 va, u32 size) {
+  // renut-ultimate (port 288's hardening): a call from a host thread (no guest context) is counted with caller 0.
+  const auto *ctx = rex::runtime::current_ppc_context();
+  const u32 caller = ctx ? u32(ctx->lr) : 0u;
+  const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now().time_since_epoch()).count();
+  std::lock_guard lock(g_mutex);
+  g_live[va] = {size, caller};
+  auto &group = g_by[{size, caller}];
+  ++group.first;
+  ++group.second;
+  if (now < g_next_ms)
+    return;
+  g_next_ms = now + 10000;
+  std::vector<std::pair<std::pair<u32, u32>, std::pair<int64_t, uint64_t>>> groups(g_by.begin(), g_by.end());
+  std::sort(groups.begin(), groups.end(), [](const auto &a, const auto &b) {
+    return int64_t(a.first.first) * a.second.first > int64_t(b.first.first) * b.second.first;
+  });
+  uint64_t total = 0;
+  for (const auto &[va_, item] : g_live)
+    total += item.first;
+  std::string line;
+  for (size_t i = 0; i < groups.size() && i < 8; ++i)
+    line += fmt::format("{}{} B from {:08X}: {} live ({} made)", i ? "; " : "", groups[i].first.first,
+                        groups[i].first.second, groups[i].second.first, groups[i].second.second);
+  RGPU_INFO("[physical census] {} live, {:.1f} MB: {}", g_live.size(), total / 1048576.0, line);
+}
+
+void Remove(u32 va) {
+  std::lock_guard lock(g_mutex);
+  const auto it = g_live.find(va);
+  if (it == g_live.end())
+    return;
+  --g_by[it->second].first;
+  g_live.erase(it);
+}
+}  // namespace census
 
 constexpr u32 kAllocPhysical = 0xB1800000u;  // XMemFree attributes of resource data
 constexpr u32 kAllocHeader = 0x24800000u;    // ... of resource headers
@@ -100,6 +163,9 @@ void FreeHeader(u32 va) {
 // Resource data: XMemAlloc's physical path for its attributes (0x822346A8:
 // the alignment from bits 24-27, the protection from bits 28-29), then
 // XPhysicalAlloc (0x826F1FB8), which asks the kernel. 0 on failure.
+// PORTS (pgr4-nx's note with ports 575-578): kGameNoLargePagesVa and kHiZOwnerVa below are Beautiful Katamari's data
+// addresses. Move them with the game's hooks (pgr4-nx: 0x82C8A81C and 0x82C8B0C4, from its XPhysicalAlloc and its
+// CreateSurface / D3DResource_Destroy); left as they are, the renderer reads and writes words of another game's memory.
 constexpr u32 kGameNoLargePagesVa = 0x8315DFE0;  // XPhysicalAlloc drops MEM_LARGE_PAGES while set (katamari-nx: 0x82DA3778->0x8315DFE0)
 
 u32 AllocPhysical(u32 size, u32 attributes) {
@@ -114,11 +180,15 @@ u32 AllocPhysical(u32 size, u32 attributes) {
   const u32 va = MmAllocatePhysicalMemoryEx(0, size, protect, 0, ~0u, kAlignment[(attributes >> 24) & 0xF]);
   if (!va)
     RGPU_ERROR("D3D: {} bytes of physical memory not available", size);
+  else if (REXCVAR_GET(ilomilo_physical_census))
+    census::Add(va, size);
   return va;
 }
 
 // XPhysicalFree (0x826F2048).
 void FreePhysical(u32 va) {
+  if (va && REXCVAR_GET(ilomilo_physical_census))
+    census::Remove(va);
   if (va)
     MmFreePhysicalMemory(0, va);
 }
@@ -654,6 +724,8 @@ u32 LockResource(u32 resource, u32 mip_lock, u32 base_address, u32 mip_address, 
       RGPU_INFO("[katamari] texture lock: resource {:08X} type {} address {:08X} size {} flags {:X}", resource,
                 common & 0xF, address, size, flags);
   }
+  if ((common & 0xF) == 3 || (common & 0xF) == 4)
+    NoteTextureLockRange(resource, address, size);  // port 407: a tiled texture it overlaps is hashed whole
   u32 fenced = resource;
   if ((common & 0xF) == 4 && (common & 0x40000000u) && u32(r[6]))
     fenced = r[6];  // a texture level: its texture
@@ -714,12 +786,101 @@ u32 D3DIndexBuffer_Lock_hook(u32 buffer, u32 /*offset*/, u32 /*size*/, u32 flags
   return LockResource(buffer, 0, base, 0, base, LoadU32(buffer + 0x1C), flags | 2);
 }
 
+// Port 618 (f3-nx v1.0.0 / v1.0.1, YottaImoto/F3NX 5c276b60, its resource.cpp; the save thumbnails; f3_resolve_lock_readback,
+// textures.cpp, off): Fallout 3 resolves the frame into its "Screenshot RT" texture and locks the texture's surface
+// (D3DSurface_LockRect) to read the pixels on the CPU: the save's thumbnail. Renut keeps a resolve on the host, so the CPU
+// read what the memory held before (noise). A lock of the base level of a 32-bit 2D texture a resolve has written now
+// reads its texels back into guest memory first (ReadResolvedTextureLocked, after the work queued before the lock), in the
+// texture's layout (tiled or linear) and byte order, as the 360's resolve would have written them. Only the addresses
+// resolves wrote are looked at (MaybeResolvedTextureVa); each resolve is read back once. Hardened: no write outside the
+// level's bytes (GetTextureDataSizes) or past the guest's physical memory; a lock while a command buffer is recorded or the
+// renderer is not up reads nothing back.
+void ReadBackResolvedForLock(u32 texture) {
+  if (!ResolveLockReadbackOn() || !MaybeResolvedTextureVa(texture))
+    return;
+  const auto *header = GuestPtr<const d3d::BaseTexture>(texture);
+  if (!header || FormatBitsPerPixel(LoadU32(texture + 0x20)) != 32)
+    return;
+  const TextureFetch fetch = TextureFetch::FromHeader(header->Format);
+  if (fetch.Dimension() != TextureDimension::Tex2D)
+    return;
+  u32 width = 0, height = 0, depth = 0;
+  fetch.Size(width, height, depth);
+  if (!width || !height || width > 2048 || height > 2048)
+    return;
+  const TextureLevelLayout layout = GetTextureLevelLayout(fetch, 0);
+  if (layout.in_tail || !layout.pitch_texels || layout.pitch_texels < width)
+    return;
+  u32 base_bytes = 0, mip_bytes = 0;
+  GetTextureDataSizes(fetch, base_bytes, mip_bytes);
+  const u32 physical = (layout.page << 12) + layout.offset;
+  if (layout.offset >= base_bytes || uint64_t(physical) + (base_bytes - layout.offset) > 0x20000000ull)
+    return;
+  const u32 level_bytes = base_bytes - layout.offset;
+  auto *dest = GuestPhysicalPtr<u8>(physical);
+  auto &s = State();
+  const u32 device = native::GlobalDevice();
+  if (!dest || !s.host_ready || s.shutting_down.load(std::memory_order_acquire) ||
+      (device && IsRecordingCommandBuffer(device)))
+    return;
+  // After the draws and the resolve queued before the lock.
+  if (device)
+    FlushDeferredVertices(device);
+  RunReadyCallbacks();
+  struct Readback {
+    u32 texture = 0, width = 0, height = 0;
+    std::vector<u32> words;
+    bool done = false;
+  };
+  auto readback = std::make_shared<Readback>();
+  readback->texture = texture;
+  readback->width = width;
+  readback->height = height;
+  render_thread::Queue([readback] {
+    readback->done = ReadResolvedTextureLocked(readback->texture, readback->width, readback->height, readback->words);
+  });
+  render_thread::Drain();
+  // Once per resolve: its next resolve notes it again (a texture freed and its address reused is not read back for a
+  // resolve of the old one).
+  ForgetResolvedTextureVa(texture);
+  if (!readback->done || readback->words.size() < size_t(readback->width) * readback->height) {
+    static std::atomic<uint32_t> failed{0};
+    if (failed.fetch_add(1, std::memory_order_relaxed) < 8)
+      RGPU_INFO("[thumbnail] resolved texture {:08X} ({}x{}) not read back: no readable host texture for it "
+                "(f3_resolve_lock_readback)", texture, width, height);
+    return;
+  }
+  // The words are the bytes FF RR GG BB: the guest pixel as an 8in32 texture holds it; stored in the texture's own byte
+  // order (resolved_va_table.h GuestPixelWord).
+  const u32 endian = fetch.Endian();
+  const bool tiled = fetch.Tiled();
+  uint32_t outside = 0;
+  for (u32 y = 0; y < readback->height; ++y) {
+    for (u32 x = 0; x < readback->width; ++x) {
+      const u32 v = thumbnail::GuestPixelWord(readback->words[size_t(y) * readback->width + x], endian);
+      const u32 at = tiled ? TiledOffset2D(x, y, layout.pitch_texels, 2) : (y * layout.pitch_texels + x) * 4u;
+      if (uint64_t(at) + 4 > level_bytes) {
+        ++outside;
+        continue;
+      }
+      std::memcpy(dest + at, &v, 4);
+    }
+  }
+  static std::atomic<uint32_t> logged{0};
+  if (logged.fetch_add(1, std::memory_order_relaxed) < 8)
+    RGPU_INFO("[thumbnail] resolved texture {:08X} read back for a CPU lock: {}x{} ({}, pitch {}, endian {}), first "
+              "pixel {:08X}, {} pixels outside the level skipped (f3_resolve_lock_readback)", texture, readback->width,
+              readback->height, tiled ? "tiled" : "linear", layout.pitch_texels, endian, readback->words[0], outside);
+}
+
 // D3D::LockSurface(D3DBaseTexture*, ArrayIndex, Level, Flags, DWORD *pAddress,
 //     DWORD *pRowPitch, DWORD *pSliceBytes, DWORD *pTailOffset) [0x8263E420]:
 // the row pitch reported is per row of blocks. (The first release had an
 // unused 0 second argument, which TU3's build dropped.)
 void LockSurface(u32 texture, u32 slice, u32 level, u32 flags, u32 &address, u32 &row_pitch,
                  u32 &slice_bytes, u32 &tail_offset) {
+  if (level == 0 && slice == 0)
+    ReadBackResolvedForLock(texture);  // port 618 (f3_resolve_lock_readback, off: nothing)
   const Subresource sub = SubresourceLayout(texture, slice, level);
   const u32 dword1 = LoadU32(texture + 0x20);
   u32 block_width, block_height;
@@ -779,6 +940,28 @@ void D3D_Lock3DSurface_hook(u32 texture, u32 level, mapped_u32 locked_box, mappe
   }
 }
 
+// ilomilo-nx (2026-11-24; renut-ultimate port 287): the forms of a later XDK, which keep the first release's unused
+// second argument (docs/xdk-notes.md: there at 11164, 20209 and 21250). Not bound here (Katamari's XDK 2.0.5632 has
+// the base's forms); a port at such an XDK binds these at the three functions' addresses in place of the base's hooks
+// (BANJO_RENUT_HOOK(sub_<address>, LockResource_unused_hook), and the two surface locks), after checking the registers
+// each reads (tools/arg_regs_compare.py). ilomilo's (XDK 2.0.20209): D3D_Lock2DSurface reads r3 and r5-r9 (r4 unused)
+// and calls D3D_LockSurface with (texture, r4, slice r5, level r6, flags r7, the four outputs r8-r10 and +84 on the
+// stack); D3D_LockResource reads r3-r10, one more than the base's form. Lock3DSurface keeps the base's form (it calls
+// LockSurface with 0, 0 for the unused argument and the slice).
+[[maybe_unused]] u32 LockResource_unused_hook(u32 resource, u32 /*unused*/, u32 type, u32 mip_lock, u32 base_address,
+                                              u32 mip_address, u32 address, u32 size, u32 flags, u32 cache_flags) {
+  return LockResource_hook(resource, type, mip_lock, base_address, mip_address, address, size, flags, cache_flags);
+}
+[[maybe_unused]] void D3D_LockSurface_unused_hook(u32 texture, u32 /*unused*/, u32 slice, u32 level, u32 flags,
+                                                  mapped_u32 address, mapped_u32 row_pitch, mapped_u32 slice_bytes,
+                                                  mapped_u32 tail_offset) {
+  D3D_LockSurface_hook(texture, slice, level, flags, address, row_pitch, slice_bytes, tail_offset);
+}
+[[maybe_unused]] void D3D_Lock2DSurface_unused_hook(u32 texture, u32 /*unused*/, u32 slice, u32 level,
+                                                    mapped_u32 locked_rect, mapped_u32 rect, u32 flags) {
+  D3D_Lock2DSurface_hook(texture, slice, level, locked_rect, rect, flags);
+}
+
 // The lock entry points, which only pick the texture, slice and level.
 void D3DArrayTexture_LockRect_hook(u32 texture, u32 slice, u32 level, mapped_u32 locked_rect,
                                    mapped_u32 rect, u32 flags) {  // 0x8263E958
@@ -814,7 +997,11 @@ void D3D_UnlockResource_hook(u32 resource, u32 /*base_address*/, u32 mip_address
     if (mip_address && LoadU32(resource + 0x18) != 0xFFFF0000u)
       StoreU32(resource + 0x18, 0xFFFF0000u);
   }
-  NoteTextureUnlocked(resource);
+  // Port 459 (2026-11-30; a sweep of the tree for hot-path costs): port 407's lock-range scan only for a texture or a
+  // surface (the types LockResource notes ranges for); every unlock is noted for the textures' check as before.
+  const auto *r = GuestPtr<const be_u32>(resource);
+  const u32 type = r ? u32(r[0]) & 0xF : 0u;
+  NoteTextureUnlocked(resource, type == 3 || type == 4);
 }
 
 // void D3DVertexBuffer_Unlock(D3DVertexBuffer*) [0x8263D638]

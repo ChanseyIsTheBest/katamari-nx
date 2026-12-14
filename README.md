@@ -2,7 +2,7 @@
 
 <h1 align=center>Beautiful Katamari — Nintendo Switch port</h1>
 
-<p align=center><b>katamari-nx 1.0.2</b> · <a href="https://chanseyisthebest.github.io/katamari-nx-installer/">web installer</a> · <a href="https://github.com/ChanseyIsTheBest/katamari-nx/releases/tag/v1.0.2">release</a></p>
+<p align=center><b>katamari-nx 1.0.3</b> · <a href="https://chanseyisthebest.github.io/katamari-nx-installer/">web installer</a> · <a href="https://github.com/ChanseyIsTheBest/katamari-nx/releases/tag/v1.0.3">release</a></p>
 
 An unofficial native port of the Xbox 360 version of **Beautiful Katamari** (Namco Bandai Games, 2007), with its
 downloadable content, made by static recompilation with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and drawn by
@@ -21,10 +21,12 @@ Xbox 360 disc image (`.iso`, the NTSC-U release); the DLC packages (`Content/<pr
    **39-bit address space**.
 
 - Album applet mode does not give the game enough memory.
-- **Updating from 1.0.1:** make a new `katamari-nx.zip` on the installer page, delete the old
-  `switch/katamari-nx/game_root/` folder (1.0.2 packs and re-encodes the game's files), then extract the zip over your
-  folder. Your `katamari.toml` and saves stay. 1.0.1 unpacked the DLC into
-  `switch/katamari-nx/renut/0000000000000000/4E4D07DC/00000002/`: 1.0.2 reads the packages in `dlc/` instead, so those
+- **Updating from 1.0.2:** make a new `katamari-nx.zip` on the installer page and extract it over your folder. Your
+  `katamari.toml` and saves stay. Quicker: replace only `katamari-nx.nro` with the one from the release; the game then
+  compiles its shaders again as it meets them, so it can stutter for a moment in new places the first time.
+- **Updating from 1.0.1 or older:** the same, but delete the old `switch/katamari-nx/game_root/` folder before you extract
+  the zip (the game's files are packed and re-encoded since 1.0.2). 1.0.1 unpacked the DLC into
+  `switch/katamari-nx/renut/0000000000000000/4E4D07DC/00000002/`: the packages in `dlc/` are read instead, so those
   folders can be deleted (keep `Headers/`).
 - **The first time you play** after installing, the game compiles the shaders the installer did not prepare as it meets
   them, so it can stutter for a moment in new places. Later sessions start smoothly.
@@ -43,6 +45,8 @@ Features:
 - The DLC is read in place from `dlc/`, and the installer writes the game folder's index, so the first start skips
   the folder scan.
 - 4x MSAA (the game's own edge smoothing) by default.
+- The game asks for its data before it needs it (the memory predictor, with rules made for this game;
+  [memory-predictor.md](docs/memory-predictor.md)).
 - Release built with link-time optimisation and PGO, the profile taken from a session on the console.
 
 ## Settings
@@ -96,7 +100,7 @@ shaders). The whole process is in [docs/building.md](docs/building.md).
   base), [sa2-nx](https://github.com/ChanseyIsTheBest/sa2-nx), [futari-nx](https://github.com/ChanseyIsTheBest/futari-nx),
   Peggle 2, Sonic & All-Stars Racing Transformed, [kameo-nx](https://github.com/ChanseyIsTheBest/kameo-nx), Pac-Man
   Championship Edition DX, and the Torchlight port's findings on 2 MB blocks.
-- The ports whose fixes 1.0.2 takes through the ultimate base (docs/ultimate-fixes.md names each): among them rr6-nx
+- The ports whose fixes 1.0.3 takes through the ultimate base (docs/ultimate-fixes.md names each): among them rr6-nx
   (the LZ4 / ZXC game files, the DLC read in place), sasrt-nx (Sonic & All-Stars Racing Transformed: the media guide,
   the render thread), culdcept-nx (the Opus sounds, the H.265 movies on NVDEC, the two-size folder index), blur-nx,
   banjo-nx, vivapinata-nx (the movie hook) and the Cave ports.
