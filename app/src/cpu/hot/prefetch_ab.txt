@@ -1,0 +1,37 @@
+# Port 798: groups of the prefetch rules (prefetch_ahead.txt) for the in-run A/B of a RENUT_PREFETCH_AB build: group g is
+# A/B target 629 + g (banjo_renut_ab_targets). "<group 1-10> <address> ...": a rule's guest load. Trail and fan rules are
+# never grouped (the trail judge, port 793, weighs them). Ordered by their prefetches' share of Katamari's main-thread
+# samples on the console (2026-12-15, run S1_S6a: 7.3 % of the thread on prfm).
+# Port 1520: "+<group 11-17> <a rule of prefetch_ahead.txt>" (a new rule: silent while the A/B has the group off) and
+# "-<group 11-17> <a rule>" (the one it took the place of, no longer in that file: asks only then). Targets 623 to 629.
+2 82790F38 827987E4    # inlined into sub_82798C08 (1.8 %)
+3 8227A298    # sub_8227A280 (1.3 % with port 1857's group 11)
+4 82268BFC 82268734 82268738    # sub_822683D0 (0.7 %)
+5 82247424 8224724C    # sub_822470D0 (0.6 %)
+6 827A5C34 827A5B38 827A5C28 827A5B44 827A5B1C    # sub_827A5B00 (0.3 %)
+# every other rule that is no trail or fan
+7 8221F55C 8221F644 822203D4 82265D50 822746B0 82286440 82656F44 82656F4C 82659D34 82659D38 8271F384
+7 8271F418 827205BC 82721EBC 827382EC 827382F0 8276E7FC 827797F4 8277F874 827815B4 8278B2D0 8278B2F4
+# Port 1524, target 626: the same number of asks, some of them 8 to 32 bytes along. The pool's objects lie 1,840 bytes apart, so they begin at four
+# places of a 64-byte line in turn, and a word a few bytes behind the one asked for lay on the next line, unasked, in one object of four:
+# +1568 and +112 (82268BFC), a box's first corner (82265D50; its asks also in an order without three rising neighbours, port 1523)
++14 82268BFC lines 3390f 3408f 1952f 1904f
++14 82265D50 lines 1840 2146 1904 1952
++14 82268738 ahead 352f
+-14 82268BFC lines 3390f 3400f 1936f 1904f
+-14 82265D50 lines 1856 1920 1952 2146
+-14 82268738 ahead 384f
+# port 1555: the loops tools/stall_loads.py found in a console profile, on the job threads and the main thread
+8 82317FA8 8231810C 82352ECC 823172D4 827455D0 823429E4 822ED388 8230E6A8 822EB638
+# Port 1857, target 623: the object walk's asks between its transform's matrix products, against the ones at its loads that they took the place of (and target 624: two
+# lines more, of the matrices the transform writes)
++11 82277E70 native 0 1492 1556 1684
++11 82277E70 native 1 1620 1738 1788
++11 82277E70 native 2 192 256
++11 82277E70 native 3 320 384
+-11 822773A4 list 1500 1508 1738 1632 1676 304f 368f 256f 1788f 208f
+-11 82277300 ahead 64
+-11 8227A298 ahead 1872f
+-11 8227A2E8 ahead 496f
+-11 82288400 ahead 512f
++12 82277E70 native 4 0 64 124

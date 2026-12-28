@@ -9,6 +9,8 @@
 # missed) at a 90 percent bar for two or three targets (tools/indirect_promotions.py --min-single 90): 10 sites added,
 # 7 targets added to old sites (their guards catch 28.9 percent of those calls).
 # <function> <site> <target> [<target2> [<target3>]]   # where it comes from
+# Refilled by tools/indirect_promotions.py --merge from hub.txt: the old promotions kept, the census's targets chained after a site's own (three at most).
+# Refilled by tools/indirect_promotions.py --merge from level.txt: the old promotions kept, the census's targets chained after a site's own (three at most).
 82210500 0 824B0540   # idea 74 census (misses of the promoted build): 106931, 90.40 %
 82210500 1 823D0130   # idea 74 census (misses of the promoted build): 106931, 100.00 %
 82210630 0 82492B98   # idea 74 census (misses of the promoted build): 14368, 100.00 %
@@ -173,9 +175,11 @@
 82275268 1002 822752F0   # idea 74 census (misses of the promoted build): 40029165, 93.83 %
 82275338 1000 82277968   # idea 74 census (misses of the promoted build): 225545, 100.00 %
 82275540 0 82277850   # idea 74 census (misses of the promoted build): 26083, 95.10 %
+822763B0 0 822764F0 82275338   # idea 112 census (pass 3, 90 percent bar): 27970, 97.14 %
 822763B0 1 82275178 8248CC70   # idea 74 census (misses of the promoted build): 95446, 100.00 %
 822772C0 0 82277E70   # idea 62: 21040651, 99.97 %
 82283A28 0 82281F18 822821A0   # idea 74 census (misses of the promoted build): 15130, 99.97 %
+82288400 1000 82288430 82288470   # idea 112 census (pass 3, 90 percent bar): 272000, 99.78 %
 822948B8 0 82212C28   # idea 74 census (misses of the promoted build): 142392, 100.00 %
 822948B8 1 82212C30   # idea 74 census (misses of the promoted build): 142392, 100.00 %
 822948B8 2 82212C38   # idea 74 census (misses of the promoted build): 142392, 100.00 %
@@ -229,8 +233,10 @@
 8230AB58 0 82997420 82338978   # idea 74 census (misses of the promoted build): 8578, 100.00 %
 823127A8 1000 8248CC70   # idea 74 census (misses of the promoted build): 117517, 100.00 %
 823127C0 1000 823183F0 823184A8   # idea 74 census (misses of the promoted build): 110118, 100.00 %
+823128F8 1000 8248CC70   # census hub.txt
 82312A20 0 82320808 82320690 823206D0   # idea 74 census (misses of the promoted build): 42369, 99.75 %
 82312BA0 0 823206D0   # idea 74 census (misses of the promoted build): 9472, 98.70 %
+82315840 0 8234C760 822A7300   # census hub.txt
 82317068 0 8233C9C0   # idea 74 census (misses of the promoted build): 1511863, 100.00 %
 82318170 0 824AFAD8   # idea 74 census (misses of the promoted build): 92069, 100.00 %
 82318170 1 824AFAF0   # idea 74 census (misses of the promoted build): 92069, 100.00 %
@@ -246,7 +252,7 @@
 82320808 0 8230EC60   # idea 74 census (misses of the promoted build): 41037, 100.00 %
 82320A08 0 8230EC60   # idea 74 census (misses of the promoted build): 25219, 100.00 %
 82320A08 1 823209B0   # idea 74 census (misses of the promoted build): 25210, 100.00 %
-82323508 0 823F0638   # idea 62: 565010, 100.00 %
+82323508 0 823F0638 8234C5A8 82997420   # idea 62: 565010, 100.00 %
 82334F40 0 82338978 8234B978   # idea 74 census (misses of the promoted build): 17619, 100.00 %
 823354E0 0 82335368   # idea 74 census (misses of the promoted build): 19333, 100.00 %
 823354E0 1 82338978   # idea 74 census (misses of the promoted build): 19333, 90.56 %
@@ -312,6 +318,7 @@
 8241CFC0 2 824AFB80   # idea 62: 763284, 100.00 %
 8241CFC0 4 824AFA30   # idea 62: 763284, 100.00 %
 8241EEB8 0 8241EDD0   # idea 62: 763285, 100.00 %
+8241EEB8 3 82384DA0   # census hub.txt
 8241F700 1 82421400   # idea 62: 3053144, 100.00 %
 8241F700 2 82994380   # idea 62: 3053144, 100.00 %
 8241F700 3 82994380   # idea 62: 3053144, 100.00 %
@@ -402,7 +409,9 @@
 82492B98 0 82773628   # idea 62: 1691841, 100.00 %
 82492B98 1 8249F0A8 8249FDB8   # idea 62: 1266650, 100.00 %
 82492B98 2 82651598   # idea 62: 1266650, 100.00 %
+82492B98 3 82997420 8298FD50   # idea 112 census (pass 3, 90 percent bar): 24592, 96.58 %
 82492B98 4 82654250   # idea 62: 1266650, 100.00 %
+82492B98 5 82997420 8294D480   # idea 112 census (pass 3, 90 percent bar): 24592, 96.58 %
 82492B98 6 82715C80   # idea 62: 1266650, 100.00 %
 82492B98 7 8265A358   # idea 62: 1266650, 100.00 %
 82492B98 8 82722340   # idea 62: 1266650, 100.00 %
@@ -446,11 +455,13 @@
 824A77D0 3 824A8D80   # idea 74 census (misses of the promoted build): 5151, 100.00 %
 824AA490 0 827025F0   # idea 62: 763284, 100.00 %
 824AA490 1 82677260   # idea 62: 763284, 100.00 %
+824AC010 0 8298FD78 825587A8 82997420 824ABF30 82338978   # idea 112 census (pass 3, 90 percent bar): 66375, 92.86 %; idea 128 census (pass 5, 90 percent bar, misses): 26161, 100.00 %
 824AC010 1 824B9358 824B97F0 824B7020   # idea 62: 7554011, 99.78 %; idea 74 census (misses of the promoted build): 294535, 100.00 %
 824AC1D0 0 824AB7F0   # idea 62: 5804867, 100.00 %
 824AC298 0 824AB7F0   # idea 62: 5804867, 100.00 %
 824AC298 1 824AB800   # idea 62: 5804867, 100.00 %
 824AC328 0 824ABF58 824ABE30   # idea 62: 1749144, 100.00 %
+824AC328 1 824B9558 824AB858 824BA850   # idea 112 census (pass 3, 90 percent bar): 20498, 95.51 %
 824AC748 0 824B9640 824B91E8 824B7C70   # idea 62: 5804867, 99.70 %; idea 74 census (misses of the promoted build): 367964, 100.00 %
 824AC748 1 824BA850 824B9558 824B8F80   # idea 62: 5804867, 99.70 %; idea 74 census (misses of the promoted build): 367964, 100.00 %
 824AC748 2 824B9970 824B9480 824B8AA0   # idea 62: 5804867, 99.70 %; idea 74 census (misses of the promoted build): 367964, 100.00 %
@@ -547,6 +558,7 @@
 82534508 0 828BB0D0 825315B0   # idea 74 census (misses of the promoted build): 1764929, 100.00 %
 82534508 2 825315D0 82534150 82533030   # idea 74 census (misses of the promoted build): 1764907, 100.00 %
 825347A0 0 82539188 8253DF28   # idea 74 census (misses of the promoted build): 4472, 99.55 %
+82534AB0 0 825410A0 82638890 82538818   # census hub.txt
 82538DC0 0 823D0130 82533840   # idea 74 census (misses of the promoted build): 5661, 100.00 %
 82538E20 0 82538C40   # idea 74 census (misses of the promoted build): 359461, 100.00 %
 8253AA98 0 825545E0 827E36D0   # idea 74 census (misses of the promoted build): 3897, 100.00 %
@@ -770,6 +782,7 @@
 8266FCD0 0 8267DEC8   # idea 74 census (misses of the promoted build): 75279, 79.80 %
 8266FDC0 1 8267DEC8   # idea 74 census (misses of the promoted build): 10416, 75.88 %
 8266FDC0 2 82697F00   # idea 74 census (misses of the promoted build): 10416, 100.00 %
+8266FF00 0 8266FF40 826C1388 826C3728 826C0940   # idea 112 census (pass 3, 90 percent bar): 1199915, 94.09 %; idea 128 census (pass 5, 90 percent bar, misses): 188547, 100.00 %
 8266FF40 0 82670370 82758A48 826CF4D0   # idea 62: 1663071, 99.88 %; idea 74 census (misses of the promoted build): 7989, 100.00 %
 82670808 1 827163B0 826A0F38 82690310   # idea 62: 11775620, 99.84 %; idea 74 census (misses of the promoted build): 66282, 100.00 %; idea 112 census (pass 3, 90 percent bar): 9228, 91.33 %
 82670808 2 827163B0 82671478   # idea 62: 1944060, 100.00 %
@@ -777,7 +790,9 @@
 826708A0 1 8266FDA8 826A1138   # idea 74 census (misses of the promoted build): 133504, 100.00 %
 826708A0 2 827163B0   # idea 74 census (misses of the promoted build): 4768, 100.00 %
 82670970 1 82733008 82671CE8 82672D00   # idea 62: 11775620, 99.86 %; idea 74 census (misses of the promoted build): 57245, 100.00 %
+82670970 2 8266FDA8 82683218 827163B0 826B2F48 826A1138   # idea 112 census (pass 3, 90 percent bar): 4716605, 96.68 %; idea 128 census (pass 5, 90 percent bar, misses): 379834, 94.59 %
 82670A60 0 827163B0 826A7C78   # idea 62: 2196922, 99.72 %; idea 74 census (misses of the promoted build): 22015, 99.96 %
+82670A60 2 827163B0 826A1030 826A88E0 826B2FA0   # idea 112 census (pass 3, 90 percent bar): 3673017, 93.76 %; idea 128 census (pass 5, 90 percent bar, misses): 827745, 97.09 %
 82670AF0 1 827163B0 826A1088 82671C98   # idea 62: 13935212, 99.99 %; idea 74 census (misses of the promoted build): 7861, 100.00 %
 82670C30 3 826700B0   # idea 74 census (misses of the promoted build): 8764, 86.99 %
 82671438 1000 826A0378   # idea 74 census (misses of the promoted build): 594268, 100.00 %
@@ -841,8 +856,9 @@
 826981A8 1 8266E3D8   # idea 62: 1944060, 100.00 %
 826981A8 2 827163B0   # idea 62: 1944060, 99.22 %
 826981A8 3 827163B0   # idea 62: 1944060, 96.92 %
+826982E8 0 827163B0 82730F40 827266C0   # idea 128 census (pass 5, 90 percent bar): 32813, 94.54 %
 826982E8 1 827163B0 82671478   # idea 62: 578949, 100.00 %
-826982E8 2 827163B0 826A0460   # idea 62: 578949, 76.07 %; idea 112 census (pass 3, 90 percent bar): 57838, 72.88 %
+826982E8 2 827163B0 826A0460 8276C8F0   # idea 62: 578949, 76.07 %; idea 112 census (pass 3, 90 percent bar): 57838, 72.88 %
 826982E8 3 827163B0   # idea 62: 578949, 97.08 %
 82698548 5 827163B0   # idea 62: 2196922, 95.56 %
 82698548 6 827163B0   # idea 62: 2196922, 82.68 %
@@ -946,6 +962,7 @@
 82711108 0 82758AA0 8264D6E8 8267DEC8   # idea 74 census (misses of the promoted build): 18394, 100.00 %
 82711108 3 8275DA70   # idea 74 census (misses of the promoted build): 8396, 100.00 %
 82711108 4 8275DA70   # idea 74 census (misses of the promoted build): 8396, 100.00 %
+8271B370 0 82760BB0 8275DA70   # census hub.txt
 8271C188 1000 8271E970   # idea 74 census (misses of the promoted build): 30968, 100.00 %
 8271C5E8 0 82758AA0 8264D6E8 8267DEC8   # idea 74 census (misses of the promoted build): 12158902, 100.00 %
 8271C5E8 1 82654EB8 8267DE88 8264D650   # idea 74 census (misses of the promoted build): 12158904, 100.00 %
@@ -1055,6 +1072,7 @@
 8278A910 0 8276EFE8   # idea 74 census (misses of the promoted build): 103885, 100.00 %
 8278ADF8 0 826735E8   # idea 74 census (misses of the promoted build): 6567, 100.00 %
 8278B190 0 827A5B00 8276BA78 8279AFA8 827A5D58   # idea 62: 1892116, 71.44 %; idea 112 census (pass 3, 90 percent bar): 22121, 99.91 %; idea 128 census (pass 5, 90 percent bar, misses): 133586, 98.58 %
+8278B190 1 827A5B00 827A6740   # census hub.txt
 8278B2B8 0 827572B8   # idea 62: 5312198, 100.00 %
 8278B2B8 1 827572B8   # idea 62: 5312198, 100.00 %
 8278B6F0 1 8278ECF8   # idea 74 census (misses of the promoted build): 27964, 100.00 %
@@ -1079,6 +1097,7 @@
 8279AE78 0 822219F8   # idea 62: 916678, 100.00 %
 8279AF40 0 8279EB28 827A04C8   # idea 62: 860740, 100.00 %
 8279AF40 1 827A5890 827A83A8   # idea 62: 860740, 100.00 %
+8279AFA8 0 827A6740 8278B2B8 827A5B00 8279FA18 827A5D58   # idea 112 census (pass 3, 90 percent bar): 17929, 96.32 %; idea 128 census (pass 5, 90 percent bar, misses): 73461, 100.00 %
 8279E9D8 0 82654FD0   # idea 62: 860740, 100.00 %
 8279EB28 0 8264D9E8   # idea 62: 458339, 100.00 %
 8279EB28 1 82650478 82654FD0   # idea 62: 860740, 100.00 %
@@ -1113,19 +1132,7 @@
 827BE3E8 2 8275D7B0   # idea 74 census (misses of the promoted build): 22134, 100.00 %
 827BE3E8 3 827C0220   # idea 74 census (misses of the promoted build): 22134, 100.00 %
 827BE3E8 4 82670340   # idea 74 census (misses of the promoted build): 22134, 100.00 %
+827E6A38 0 8238B860 8245DDD8   # idea 128 census (pass 5, 90 percent bar): 385986, 90.65 %
 827E7E98 0 827F32D8   # idea 62: 2463940, 100.00 %
 827F1A80 0 827F00E0   # idea 74 census (misses of the promoted build): 22007, 100.00 %
 827F32D8 0 827EF470   # idea 74 census (misses of the promoted build): 397985, 100.00 %
-822763B0 0 822764F0 82275338   # idea 112 census (pass 3, 90 percent bar): 27970, 97.14 %
-82288400 1000 82288430 82288470   # idea 112 census (pass 3, 90 percent bar): 272000, 99.78 %
-82492B98 3 82997420 8298FD50   # idea 112 census (pass 3, 90 percent bar): 24592, 96.58 %
-82492B98 5 82997420 8294D480   # idea 112 census (pass 3, 90 percent bar): 24592, 96.58 %
-824AC010 0 8298FD78 825587A8 82997420 824ABF30 82338978   # idea 112 census (pass 3, 90 percent bar): 66375, 92.86 %; idea 128 census (pass 5, 90 percent bar, misses): 26161, 100.00 %
-824AC328 1 824B9558 824AB858   # idea 112 census (pass 3, 90 percent bar): 20498, 95.51 %
-8266FF00 0 8266FF40 826C1388 826C3728 826C0940   # idea 112 census (pass 3, 90 percent bar): 1199915, 94.09 %; idea 128 census (pass 5, 90 percent bar, misses): 188547, 100.00 %
-82670970 2 8266FDA8 82683218 827163B0 826B2F48 826A1138   # idea 112 census (pass 3, 90 percent bar): 4716605, 96.68 %; idea 128 census (pass 5, 90 percent bar, misses): 379834, 94.59 %
-82670A60 2 827163B0 826A1030 826A88E0 826B2FA0   # idea 112 census (pass 3, 90 percent bar): 3673017, 93.76 %; idea 128 census (pass 5, 90 percent bar, misses): 827745, 97.09 %
-8279AFA8 0 827A6740 8278B2B8 827A5B00 8279FA18 827A5D58   # idea 112 census (pass 3, 90 percent bar): 17929, 96.32 %; idea 128 census (pass 5, 90 percent bar, misses): 73461, 100.00 %
-
-826982E8 0 827163B0 82730F40 827266C0   # idea 128 census (pass 5, 90 percent bar): 32813, 94.54 %
-827E6A38 0 8238B860 8245DDD8   # idea 128 census (pass 5, 90 percent bar): 385986, 90.65 %

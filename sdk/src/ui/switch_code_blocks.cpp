@@ -22,7 +22,8 @@
  *    exit is __nx_applet_exit_mode 1 and __libnx_exit (windowed_app_main_switch.cpp, rex_app.cpp).
  *
  * The cost: the loader's copy can't be given back (it's in the middle of the heap, with .data after it), so the text and
- * read-only data take their size again in memory, about 60 MB.
+ * read-only data take their size again in memory, about 60 MB. (Port 1214: it can be used, though:
+ * RexCodeBlocksTakeOldCopy at the end of this file hands it out; the small-block arena lives there.)
  *
  * An emulator runs NROs without a loader, as CodeStatic memory, which can't be unmapped. There the code stays where it is
  * and the swap is tested on pages of its own instead.
@@ -38,6 +39,9 @@
 #include <string.h>
 
 #include <switch.h>
+
+#include "code_swap_rule.h"  // port 1275
+#include "switch_old_copy.h"  // port 1214
 
 // ssasr-nx (2026-11-25): the player's toml next to the NRO (app/CMakeLists.txt sets it per port).
 #ifndef REX_SWITCH_TOML_NAME
@@ -147,6 +151,16 @@ const u32 kStub[] = {
 };
 
 char g_status[320] = "[code blocks] did not run";  // (ssasr-nx L24: 220 -> 320, the data's part)
+
+// Port 935 (mua2-nx d16a208d, 2026-12-14, the quit-to-main-menu crash; Atmosphere's report 01797208966: hbl + 0x4044, 2347-0024, its
+// svcUnmapProcessCodeMemory of the old NRO's text): port 205's relaunch returns to hbloader, which unmaps the text from
+// the loader's copy, so the swap made here has to be undone first (RexCodeBlocksRestore). What it needs is kept here.
+Handle g_swap_proc = INVALID_HANDLE;
+Args g_swap = {};      // the swap as it was made (va, the loader's copy, the aligned copy, size, permission)
+int g_swap_data = -1;  // the segment of the data and bss (copied back before the swap back), or -1
+bool g_swapped = false;
+void* g_back_page = nullptr;  // the stub's page for the swap back, set aside at start (Restore allocates nothing)
+u64 g_old_next = 0;  // port 1214: the end of what was handed out of the loader's copy (0: nothing was)
 
 struct CodePage {
   void* heap;
@@ -371,6 +385,16 @@ void Apply(Handle proc, bool with_data) {
   const u32 rc = reinterpret_cast<u32 (*)(Args*)>(stub.va)(&a);
   UnmapCodePage(proc, stub);
   if (rc != 0) return skip("the kernel refused the swap", rc);
+  g_swap_proc = proc;
+  g_swap = a;
+  g_swap_data = with_data ? static_cast<int>(a.count) - 1 : -1;
+  g_swapped = true;
+  g_back_page = memalign(kPage, kPage);
+  if (g_back_page) {
+    memset(g_back_page, 0, kPage);
+    memcpy(g_back_page, kStub, sizeof(kStub));
+    armDCacheFlush(g_back_page, kPage);
+  }
   snprintf(g_status, sizeof(g_status),
            "[code blocks] text %llu KB and read-only data %llu KB%s now on a copy in line with 2 MB blocks: room for %llu and "
            "%llu blocks%s (0x%llX, copy 0x%llX)",
@@ -406,5 +430,131 @@ __attribute__((constructor(101))) void RexCodeBlocksInit() {
 }  // namespace
 
 extern "C" const char* RexCodeBlocksStatus(void) { return g_status; }
+
+/*
+ * Port 935 (mua2-nx d16a208d, 2026-12-14): the swap undone, for an exit that returns to hbloader (port 205's relaunch, xam_info.cpp).
+ * hbloader unmaps the NRO's segments from its own copy at the start of the heap and aborts (2347-0024, the text) when
+ * they are mapped from another one. Each segment goes back to the loader's copy through the same stub, the data and bss
+ * first copied back there (the loader's pages are plain heap again since the swap: read and write). Run with the guest
+ * threads paused, right before the exit: nothing is allocated and no global written between the data's copy and the
+ * swap. 0: done (or nothing to undo); otherwise the kernel's result, and the segments stay where they were.
+ */
+// Port 1275 (MPayne3-nx, maafeu, 2026-12-26): one page's block as code_swap_rule.h wants it.
+static bool QueryBlock(uint64_t at, rex::switch_swap::Block* out) {
+  MemoryInfo info = {};
+  u32 page = 0;
+  if (R_FAILED(svcQueryMemory(&info, &page, at))) return false;
+  out->begin = info.addr;
+  out->end = info.addr + info.size;
+  out->attributes = info.attr;
+  out->readable = (info.perm & Perm_R) != 0;
+  return true;
+}
+
+// Port 1275: ordered = 1: from RexSwitchLeaveToLoader (switch_restart.cpp), whose caller holds the address space's lock: it is not
+// taken here (a paused thread that held it would never give it back), and no segment is touched until all of them can go (0.2 s
+// for a system call that still has a buffer in one): a swap back that stops half-way leaves the loader with a text it can
+// take and data it cannot. ordered = 0: port 935's.
+static unsigned int Restore(int ordered) {
+  if (!g_swapped) return 0;
+  const u64 sp = reinterpret_cast<u64>(__builtin_frame_address(0));
+  if (g_swap_data >= 0) {
+    const Segment& d = g_swap.seg[g_swap_data];
+    if (sp >= d.va && sp < d.va + d.size) return 1;  // the stack in the data: never (a thread's stack is on the heap)
+  }
+  // (2026-12-14, second pass) the other threads are paused by now, one perhaps inside malloc: the stub's page was set
+  // aside at start, and it is mapped here without an allocation (and never freed: the loader takes the heap back).
+  if (!g_back_page) return 2;
+  if (ordered) {
+    bool free_now = false;
+    for (int i = 0; i < 200 && !free_now; ++i) {
+      if (i) svcSleepThread(1000000LL);
+      free_now = true;
+      for (u32 k = 0; k < g_swap.count && free_now; ++k) {
+        const Segment& s = g_swap.seg[k];
+        free_now = rex::switch_swap::CanMove(s.va, s.va + s.size, QueryBlock) &&
+                   rex::switch_swap::CanTake(s.old_src, s.old_src + s.size, QueryBlock);
+      }
+    }
+    if (!free_now) return 5;
+  }
+  if (!ordered) virtmemLock();
+  void* stub_va = virtmemFindCodeMemory(kPage, kPage);
+  Result map_rc = stub_va ? svcMapProcessCodeMemory(g_swap_proc, reinterpret_cast<u64>(stub_va),
+                                                    reinterpret_cast<u64>(g_back_page), kPage)
+                          : 1;
+  if (!ordered) virtmemUnlock();
+  if (R_FAILED(map_rc)) return 3;
+  if (R_FAILED(svcSetProcessMemoryPermission(g_swap_proc, reinterpret_cast<u64>(stub_va), kPage, Perm_Rx))) {
+    svcUnmapProcessCodeMemory(g_swap_proc, reinterpret_cast<u64>(stub_va), reinterpret_cast<u64>(g_back_page), kPage);
+    return 4;
+  }
+  Args back = g_swap;
+  for (u32 i = 0; i < back.count; ++i) {
+    back.seg[i].old_src = g_swap.seg[i].new_src;  // mapped from the aligned copy now
+    back.seg[i].new_src = g_swap.seg[i].old_src;  // back to the loader's
+  }
+  // Port 1214: the text and the read-only data first, where the loader's copy of them has been in use as memory. Whoever
+  // had it is paused, and nothing after this returns to it (the caller's next call is _exit).
+  if (g_old_next) {
+    for (u32 i = 0; i < g_swap.count; ++i) {
+      if (static_cast<int>(i) == g_swap_data) continue;
+      const Segment& s = g_swap.seg[i];
+      memcpy(reinterpret_cast<void*>(s.old_src), reinterpret_cast<const void*>(s.va), s.size);
+      armDCacheFlush(reinterpret_cast<void*>(s.old_src), s.size);
+    }
+  }
+  if (g_swap_data >= 0) {
+    const Segment& d = g_swap.seg[g_swap_data];
+    // The last thing before the swap back: the data as the code has it, into the loader's pages.
+    if (ordered) {
+      rex::switch_swap::ForReadable(d.va, d.va + d.size, QueryBlock, [&d](u64 at, u64 size) {
+        memcpy(reinterpret_cast<void*>(d.old_src + (at - d.va)), reinterpret_cast<const void*>(at), size);
+      });
+    } else {
+      memcpy(reinterpret_cast<void*>(d.old_src), reinterpret_cast<const void*>(d.va), d.size);
+    }
+    armDCacheFlush(reinterpret_cast<void*>(d.old_src), d.size);
+  }
+  const u32 rc = reinterpret_cast<u32 (*)(Args*)>(stub_va)(&back);
+  svcUnmapProcessCodeMemory(g_swap_proc, reinterpret_cast<u64>(stub_va), reinterpret_cast<u64>(g_back_page), kPage);
+  if (rc == 0) g_swapped = false;
+  return rc;
+}
+extern "C" unsigned int RexCodeBlocksRestore(void) { return Restore(0); }
+extern "C" unsigned int RexCodeBlocksRestoreOrdered(void) { return Restore(1); }
+
+/*
+ * Port 1214 (fh1-nx, KazekiKitten, its 49dd3c9f, 2026-12-26): since the swap, the loader's copy of the text and the
+ * read-only data (about 60 MB here) is memory nobody reads. 'bytes' of it at a multiple of 'align', for one owner that
+ * keeps them until the process ends (they are not malloc's: never free them); null when there was no swap (an emulator,
+ * the key off, a refusal), they do not fit, or the kernel does not say that every page is the process's own to read and
+ * write. The data's copy behind it is not handed out: RexCodeBlocksRestore writes it back whole, and the rest from the
+ * running code. Not for memory the kernel or a device is lent for long (a transfer in flight, nvmap): the way back
+ * maps these pages as code, which the kernel refuses for lent ones.
+ */
+extern "C" void* RexCodeBlocksTakeOldCopy(size_t bytes, size_t align) {
+  if (!g_swapped) return nullptr;
+  rex::old_copy::Piece pieces[4];
+  for (u32 i = 0; i < g_swap.count; ++i) pieces[i] = {g_swap.seg[i].old_src, g_swap.seg[i].size};
+  const rex::old_copy::Piece range = rex::old_copy::Range(pieces, static_cast<int>(g_swap.count), g_swap_data);
+  u64 next = __atomic_load_n(&g_old_next, __ATOMIC_ACQUIRE);
+  for (;;) {
+    const u64 at = rex::old_copy::Take(range, next, bytes, align < kPage ? kPage : align, [](u64 address) {
+      MemoryInfo info = {};
+      u32 page_info = 0;
+      rex::old_copy::Memory m;
+      if (R_FAILED(svcQueryMemory(&info, &page_info, address))) return m;
+      m.at = info.addr;
+      m.size = info.size;
+      m.plain = (info.type & 0xFF) == MemType_Heap && info.perm == Perm_Rw && info.attr == 0;
+      return m;
+    });
+    if (!at) return nullptr;
+    if (__atomic_compare_exchange_n(&g_old_next, &next, at + bytes, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+      return reinterpret_cast<void*>(at);
+    }
+  }
+}
 
 #endif  // __SWITCH__

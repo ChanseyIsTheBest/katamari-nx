@@ -11,7 +11,7 @@ XXH3 of header + physical block, as D3DDevice_Create*Shader receives them):
     renderer's own capture folder, shader_capture/, holds the ones its cache lacked): copied as they are.
 
   python tools/renut_shader_dump.py --image out/default_image.bin --dumps out/pc/shaders out/pc/shader_capture
-                                    --out out/renut_shader_dump
+                                    --out out/renut_shader_dump [--scan <game archive> ...]
 """
 import argparse
 import os
@@ -20,6 +20,8 @@ import struct
 import sys
 
 import xxhash
+
+import crilayla  # port 1321
 
 # Port 410 (itc-nx's universal fix 03): XDK 2.0.3215's containers are 0x102A0Exx (Import Tuner Challenge), and
 # 0x102A10xx is taken too; 0x102A11xx as before.
@@ -54,26 +56,56 @@ def find_shader_headers(data, aligned=True):
     return hdrs
 
 
+def extract_containers(data, out_dir, aligned, found):
+    """Writes every container of 'data' as <out_dir>/{vs,ps}_<xxh3_64>.bin; counts them in found['vs'] / found['ps']."""
+    for h in find_shader_headers(data, aligned=aligned):
+        virt, phys = struct.unpack_from(">II", data, h + 4)
+        blob = data[h:h + virt + phys]
+        if len(blob) != virt + phys:
+            continue
+        kind = 'vs' if struct.unpack_from(">I", data, h)[0] & 1 else 'ps'
+        name = '%s_%s.bin' % (kind, xxhash.xxh3_64_hexdigest(blob))
+        path = os.path.join(out_dir, name)
+        if not os.path.exists(path):
+            open(path, 'wb').write(blob)
+        found[kind] += 1
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--image', required=True)
+    # Port 836 (pes13-nx f44d36ae, 2026-12-14, GPL-3.0): PES 2013 keeps shaders in its data archives too (dt04.img).
+    ap.add_argument('--scan', nargs='*', default=[], help='extra game archives (e.g. dt04.img) to scan unaligned')
+    ap.add_argument('--scan-max-mb', type=int, default=1024, help='a --scan file larger than this is skipped (default 1024)')
+    # Port 1321 (PES18-NX, JohnJames29, 2026-12-27): most of PES 2018's shaders are in the CRILAYLA-compressed entries of its CPK
+    # archives (9,973 entries in dt15_x36.cpk), which a scan of the file does not see. Renut skips a draw whose shader the build lacks.
+    ap.add_argument('--no-crilayla', action='store_true', help='--scan: not inside the archives\' CRILAYLA-compressed entries')
     ap.add_argument('--dumps', nargs='*', default=[])
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     image = open(a.image, 'rb').read()
     found = {'vs': 0, 'ps': 0}
-    for h in find_shader_headers(image):
-        virt, phys = struct.unpack_from(">II", image, h + 4)
-        blob = image[h:h + virt + phys]
-        if len(blob) != virt + phys:
-            continue
-        kind = 'vs' if struct.unpack_from(">I", image, h)[0] & 1 else 'ps'
-        name = '%s_%s.bin' % (kind, xxhash.xxh3_64_hexdigest(blob))
-        path = os.path.join(a.out, name)
-        if not os.path.exists(path):
-            open(path, 'wb').write(blob)
-        found[kind] += 1
+    extract_containers(image, a.out, True, found)
+    for extra in a.scan:
+        if not os.path.isfile(extra):
+            print('renut_shader_dump: --scan %s is not a file: skipped' % extra)
+        elif os.path.getsize(extra) > a.scan_max_mb << 20:
+            print('renut_shader_dump: --scan %s is larger than %d MB: skipped (--scan-max-mb)' % (extra, a.scan_max_mb))
+        else:
+            with open(extra, 'rb') as f:
+                data = f.read()
+            extract_containers(data, a.out, False, found)
+            if not a.no_crilayla and crilayla.MAGIC in data:  # port 1321
+                before, packed, damaged = sum(found.values()), 0, 0
+                for entry in crilayla.entries(data):
+                    packed += 1
+                    if entry is None:
+                        damaged += 1
+                    else:
+                        extract_containers(entry, a.out, False, found)
+                print('renut_shader_dump: --scan %s: %d containers in %d CRILAYLA entries (%d damaged)'
+                      % (extra, sum(found.values()) - before, packed, damaged))
     copied = 0
     for folder in a.dumps:
         if not os.path.isdir(folder):

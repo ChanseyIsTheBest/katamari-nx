@@ -46,6 +46,30 @@ The 35 games read span XDK builds 2.0.1884 (Hexic HD) to 2.0.21256 (Peggle 2). F
 
 Not read: Sonic Unleashed ([UnleashedRecomp-NX](https://github.com/ChanseyIsTheBest/UnleashedRecomp-NX)) and Sonic the Hedgehog (2006) ([MarathonRecomp-NX](https://github.com/ChanseyIsTheBest/MarathonRecomp-NX)). Neither game's executable is on D: or E:.
 
+## XDK by game: other people's ports
+
+Ports others have made on the base or beside it, with the XDK their notes give (2026-12-26). Their repositories are the place to
+look first when your game has the same XDK: hook addresses move, but the device layout, the dropped arguments and the library
+functions are the same.
+
+| XDK | Game | Port | Title ID | Notes |
+|---|---|---|---|---|
+| 2.0.2135 | Need for Speed: Most Wanted | [nfsmw-nx](https://github.com/StevensND/nfsmw-nx) |  | LTCG; its section in xdk-notes.md |
+| 2.0.2417 | Burnout Revenge | [burnout-nx](https://github.com/JediSolar1/burnout-nx) |  | its section in xdk-notes.md |
+| 2.0.3215 | WWE SmackDown vs. Raw 2007 | [svr2007-nx](https://github.com/seaman-271/SvR2007-NX) | 545107E0 | its section in xdk-notes.md |
+| 2.0.6132 | Kane & Lynch: Dead Men | [kanelynch-nx](https://github.com/iqbalriz/kanelynch-nx) |  |  |
+| 2.0.6132 | Ace Combat 6 (title update 2) | [gracemeria-nx](https://github.com/Wivi2013/gracemeria-nx) |  | LTCG |
+| 2.0.6995 | Spider-Man: Web of Shadows | [smwos-nx](https://github.com/Zumoly/smwos-nx) |  | its section in xdk-notes.md |
+| 2.0.8276 | Tekken 6 | [tekken6-nx](https://github.com/xsaja/tekken6-nx) | 4E4D07FC |  |
+| 2.0.9328 | Enslaved: Odyssey to the West | [Enslaved-NX](https://github.com/BlackDes1/Enslaved-NX) | 4E4D07F1 | LTCG; its section in xdk-notes.md |
+| 2.0.9328 | Mafia II | [mf2_nx](https://github.com/recomp-nx/mf2_nx) | 545407E6 | three modules |
+| 2.0.20500 | Warhammer 40,000: Space Marine | [spacemarine-nx](https://github.com/BanhMi93P/spacemarine-nx) | 5451082C |  |
+| 2.0.20764 | FIFA Street | [Street12-NX](https://github.com/JohnJames29/Street12-NX) |  |  |
+| 2.0.21076 | Max Payne 3 | [MPayne3-nx](https://github.com/maafeu/MPayne3-nx) |  |  |
+| 2.0.21250 | Batman: Arkham Origins | [BAO-NX](https://github.com/FurryLilManChild/BAO-NX) |  | LTCG; its section in xdk-notes.md |
+| 2.0.21250 | SpongeBob SquarePants: Plankton's Robotic Revenge | [spongebob-nx](https://github.com/iqbalriz/spongebob-nx) |  | three modules |
+| 2.0.21256 | Castlevania: Lords of Shadow 2 | [clos2-nx](https://github.com/jetstrike94/clos2-nx) | 4B4E084D |  |
+
 ## Details
 
 Each game imports xboxkrnl.exe and xam.xex at its XDK build except Beautiful Katamari and Culdcept Saga (2.0.5766, against their 2.0.5632 and 2.0.3424 libraries; Culdcept Saga links Direct3D and XAudio as their link-time-code-generation builds, D3D9LTCG and XAUDLTCG), and both libraries ask for the same minimum kernel. Only the executables built with XDK 2.0.11164 or later record their compiler and linker. Pac-Man Championship Edition DX's title update moved its libraries to 2.0.21250 but still imports the kernel at 2.0.11164. Hexic HD's executable version is numbered like an XDK build, so its update's 2.0.1885.0 is easy to misread: that update's libraries are 2.0.1888.
@@ -127,5 +151,9 @@ The XDK links the same library code into every game of a build, so a hand-writte
 | 2.0.21076 | Sonic Adventure 2 | memcpy, memmove, memset | the vertex and pixel shader float-constant writers |  |
 | 2.0.21173 | NiGHTS into Dreams... | memcpy, memset |  |  |
 | 2.0.21256 | Peggle 2 | memcpy, memset |  |  |
+
+The library itself, with the code, is [natives/](../natives/README.md): `natives/natives.csv` has a row for each function with its XDK,
+address and signature. Since ports 1161-1163 it also has natives from the ports in the second table above: XAudio's biquad, mixing and
+resampling loops (2.0.6995), LZO and LZX decompressors, FMOD's and PhysX's loops.
 
 A native serves another game only after it is checked there: the base's `tools/run_pc_verify.ps1` runs it beside the recompiled original and must report 0 differences, with the counts showing it ran.

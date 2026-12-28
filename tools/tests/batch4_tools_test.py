@@ -60,6 +60,15 @@ loc_82000304:
 	return;
 }
 
+DEFINE_REX_FUNC(sub_82000600) {
+	REX_FUNC_PROLOGUE();
+	// li r3,1
+	ctx.r3.s64 = 1;
+	// b 0x82000100
+	REX_INL(sub_82000100)(ctx, base);
+	return;
+}
+
 DEFINE_REX_FUNC(sub_82000400) {
 	REX_FUNC_PROLOGUE();
 	REX_R1_LOCAL();
@@ -81,6 +90,7 @@ template <typename S> void f_sub_82000500(PPCContext& ctx, uint8_t* base, S& s) 
 	{ if (s.Open()) return; ctx.r3 = l_r3; __imp__sub_82000200(ctx, base); l_r3 = ctx.r3; }
 	{ if (s.Open()) return; __imp__sub_82000300(ctx, base); }
 	{ if (s.Open()) return; sub_82000100(ctx, base); }
+	{ if (s.Open()) return; __imp__sub_82000600(ctx, base); }
 	__imp__KfLowerIrql(ctx, base);
 }
 void o_sub_82000500(PPCContext& ctx, uint8_t* base) {
@@ -103,11 +113,13 @@ with tempfile.TemporaryDirectory() as t:
     check('the shift and the zeros', 'uint32_t(uint64_t(ctx.r10.u32) << (ctx.r9.u8 & 0x3F))' in g and 'REX_CNTLZW(ctx.r11.u32)' in g)
     check('the last branch of a promoted call', 'REX_CALL_INDIRECT_FUNC_AT_COLD(0x82000500, 1' in c)
     check('tiny functions as text', c.count('REX_TINY(__imp__sub_82000100)') == 1 and 'REX_TINY(__imp__sub_82000200)' in c)
+    check('a function that names an inline leaf is not taken', 'REX_TINY(__imp__sub_82000600)' not in c and '__imp__sub_82000600(ctx, base);' in c)
     check('a loop is not taken', 'REX_TINY(__imp__sub_82000300)' not in c)
     check('a call that may be a hook is not taken', '{ if (s.Open()) return; sub_82000100(ctx, base); }' in c)
     check('an interrupt level inline', 'REX_TINY(__imp__KfLowerIrql)(ctx, base);' in c)
     check('the reference form untouched', c[c.index('void o_sub'):].count('\t__imp__sub_82000100(ctx, base);') == 1)
     h = open(os.path.join(gen, 'hot', 'rex_tiny.h'), encoding='utf-8').read()
+    check('no inline leaf in the header', 'REX_INL' not in h and 'inl_sub_' not in h)
     check('the header holds what the copies name', 'tiny_sub_82000100(' in h and 'tiny_sub_82000200(' in h and 'REX_EXTERN(sub_82000300);' in h and 'tiny_sub_82000300(' not in h)
     # in the order post_codegen.py runs them: the last one written is the first taken back
     run('tiny_calls.py', '--gen', gen, '--restore')
@@ -128,6 +140,21 @@ with tempfile.TemporaryDirectory() as t:
     check('large ones before small ones in a line, whole lines last', at == sorted(at))
     check('each group on a line of its own', s[at[3]:at[4]].count('ALIGN(64)') == 1 and s.index('ALIGN(64)') < at[0])
     check('the rest behind them', s.index('*(.data .data.*') > at[4])
+    # Port 1469 (host code round, idea 6675): --no-fini-array takes one output section out and nothing else.
+    fini = '.fini_array :\n{\n\tKEEP( *(SORT_BY_INIT_PRIORITY(.fini_array.*)) )\n\tKEEP( *(.fini_array .dtors) )\n} :data\n'
+    init = '.init_array :\n{\n\tKEEP( *(.init_array .ctors) )\n} :data\n'
+    rest = '.data :\n{\n\t*(.data .data.* .gnu.linkonce.d.*)\n} :data\n'
+    open(ld, 'w').write(init + fini + rest)
+    run('hot_data_ld.py', '--ld', ld, '--list', lst, '--out', out)
+    kept = open(out).read()
+    said = run('hot_data_ld.py', '--ld', ld, '--list', lst, '--out', out, '--no-fini-array')
+    s = open(out).read()
+    check('the destructor list stays without the switch', fini in kept)
+    check('the destructor list goes, all else stays',
+          s == kept.replace(fini.rstrip('\n'), '/DISCARD/ : { *(.fini_array .fini_array.* .dtors .dtors.*) }') and init in s and 'no .fini_array' in said)
+    open(ld, 'w').write(init + rest)
+    said = run('hot_data_ld.py', '--ld', ld, '--list', lst, '--out', out, '--no-fini-array')
+    check('a script without the list is left alone', '/DISCARD/' not in open(out).read() and 'not found' in said)
     open(ld, 'w').write('.data : { *(.data*) }\n')
     p = subprocess.run([sys.executable, os.path.join(TOOLS, 'hot_data_ld.py'), '--ld', ld, '--list', lst, '--out', out + '2'], capture_output=True, text=True)
     check('a linker script of another shape is refused', p.returncode != 0 and not os.path.exists(out + '2'))

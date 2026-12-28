@@ -21,7 +21,10 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # renut-ultimate (port 291's hardening): REX_FUNC(sub_X) and BANJO_RENUT_YIELD_SHARED(sub_X) define sub_X too
 # (app/src/me).
-HOOK = re.compile(r'\b(?:REX_HOOK_RAW|REX_HOOK|REX_FUNC|BANJO_RENUT_HOOK(?:_RAW)?(?:_SHARED)?|BANJO_RENUT_YIELD_SHARED'
+# Port 2021 (juiced2-nx, EN07Z, 2026-12-28): and the hook list's own macros of one XDK function each (RENUT_D3DQUERY_GETDATA_HOOK(sub_X)
+# and the like, d3d/hooks): not seen here, the function was copied into its callers (tools/localize_native.py asks this list) and
+# the copies ran past the hook: Juiced 2's occlusion queries stayed unanswered.
+HOOK = re.compile(r'\b(?:REX_HOOK_RAW|REX_HOOK|REX_FUNC|BANJO_RENUT_HOOK(?:_RAW)?(?:_SHARED)?|BANJO_RENUT_YIELD_SHARED|RENUT_\w*HOOK\w*'
                   r'|BANJO_HOT_HOOK\w*)\s*\(\s*sub_([0-9A-Fa-f]{8})')
 
 
@@ -30,6 +33,11 @@ def hooked(src):
     for dirpath, _, files in os.walk(src):
         for fn in files:
             if not fn.endswith(('.cpp', '.h', '.inc')):
+                continue
+            # Port 800's fix (2026-12-17): app/src/cpu/hot/banjo_hot_opt.inc declares roots with REX_FUNC to give them compiler
+            # options; it defines no hook. Read, its 267 declarations took Beautiful Katamari's job roots out of the bulk copies
+            # (tools/localize_native.py, port 291's check). RENUT_HOT_OPT_NAMED=1: read, as before the fix.
+            if fn == 'banjo_hot_opt.inc' and os.environ.get('RENUT_HOT_OPT_NAMED', '0') != '1':
                 continue
             path = os.path.join(dirpath, fn)
             # renut-ultimate (port 291's hardening): one entry per open #if, True while its branch is an `#if 0`'s; its

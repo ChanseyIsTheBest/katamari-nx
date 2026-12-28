@@ -25,6 +25,12 @@
 #include <rex/ppc/context.h>
 
 #include "cpu/banjo_hot_common.h"
+// Game-code idea 267 (rex/ppc/fixed_ctx.h, which says why): in a file of the game's code the guest registers are reached by their argument and
+// through x27, so nothing may promise the compiler that an argument is the only way to them (REX_FUNC, the hand natives and tiny functions
+// say so: `PPCContext& __restrict ctx`).
+#if defined(REX_GUEST_TU) && defined(RENUT_FIXED_CTX) && defined(__SWITCH__) && defined(__GNUC__) && !defined(__clang__)
+#define __restrict
+#endif
 // Game-code idea 254 (tools/tiny_calls.py): the tiny functions the copies call, as text.
 #if __has_include("hot/rex_tiny.h")
 #include "hot/rex_tiny.h"
@@ -122,6 +128,25 @@ void Report();
 // Hook, only this record, read once at start-up (InPlaceNotes in banjo_hot_guest.cpp, from ForEachKey or the first
 // Report): the list's choice for the copy and its key, so the log can name a key set against what the build made.
 // Nothing on a call reads it. (Declared in both forms; only the in-place one defines records.)
+#if REX_CVAR_TABLE
+// Port 1490 (host code round, 2026-12-27; idea 6905): on the Switch the record is constant data in a section of its own, as
+// a cvar's definition is (rex/cvar.h): no code at the start (66 KB of it for 1,900 copies, and a function each to read the
+// key). InPlaceCopies (banjo_hot_guest.cpp) gives them in the order of the lists. The variables keep their names:
+// tools/switch_hot_bulk.py reads them from the ELF.
+struct InPlaceCopy {
+  const char* key;                         // its cvar (defined, not read)
+  const ::rex::cvar::Cell<bool>* setting;  // the key's value
+  uint32_t unit;                           // the source file (FlagUnit) ...
+  uint32_t order : 30;                     // ... and the place in it
+  uint32_t on : 1;                         // the list's choice: false (`off` in the list) keeps the generated original
+  uint32_t bulk : 1;                       // a copy of the bulk list (localized_bulk.txt)
+  bool own() const { return setting->value; }
+};
+static_assert(sizeof(InPlaceCopy) == 24 && alignof(InPlaceCopy) == 8);  // (they stand side by side in the section)
+#define BANJO_HOT_IN_PLACE_RECORD(SYM, ID, KEY, DEFAULT, BULK)                                                   \
+  __attribute__((section("rex_in_place"), used)) constinit InPlaceCopy g_in_place_##ID{                          \
+      #KEY, &FLAGS_##KEY##_cell_, ::rex::cvar::FlagUnit(__BASE_FILE__), __COUNTER__, DEFAULT, BULK};
+#else
 struct InPlaceCopy {
   const char* name;  // "sub_8299E2E8"
   const char* key;   // its cvar (defined, not read)
@@ -132,6 +157,9 @@ struct InPlaceCopy {
 
   InPlaceCopy(const char* name_, const char* key_, bool on_, bool bulk_, bool (*own_)());
 };
+#define BANJO_HOT_IN_PLACE_RECORD(SYM, ID, KEY, DEFAULT, BULK) \
+  InPlaceCopy g_in_place_##ID{#SYM, #KEY, DEFAULT, BULK, [] { return bool(REXCVAR_GET(KEY)); }};
+#endif
 
 }  // namespace banjo::hot
 
@@ -161,6 +189,16 @@ struct InPlaceCopy {
 #define BANJO_HOT_GUARD_FORMS 1
 #endif
 #endif
+// pgr4-nx (2026-12-16; blur-nx 2026-11-16), ported with the SDK library natives (port of tools/port_natives.py): true while this
+// thread is inside a guarded call (banjo_hot_guest.cpp); the natives the guard cannot compare with their originals decline
+// then. Without the guard's forms there is no guarded call.
+namespace banjo::hot {
+#if BANJO_HOT_GUARD_FORMS
+bool GuardBusy() noexcept;
+#else
+[[gnu::always_inline]] constexpr bool GuardBusy() noexcept { return false; }
+#endif
+}  // namespace banjo::hot
 // The copy's entry, n_<ID>::Native (tools/localize_native.py writes "BANJO_HOT_NATIVE_SPEC inline void Native"): out of
 // line behind a hook (one body, the hook's paths around it), inlinable in place, so the compiler and LTO may put a copy
 // into its callers. Each header falls back to the hooked spec.
@@ -286,10 +324,11 @@ template <auto NativeFn>
       .lifecycle(rex::cvar::Lifecycle::kInitOnly);                                                               \
   REX_EXTERN(__imp__##SYM);                                                                                      \
   namespace banjo::hot {                                                                                         \
-  InPlaceCopy g_in_place_##ID{#SYM, #KEY, DEFAULT, BULK, [] { return bool(REXCVAR_GET(KEY)); }};                 \
+  BANJO_HOT_IN_PLACE_RECORD(SYM, ID, KEY, DEFAULT, BULK) /* port 1490 */                                         \
   }                                                                                                              \
   BANJO_HOT_COPY_SECTION(SYM)                                                                                    \
   REX_HOOK_RAW(SYM) {                                                                                            \
+    REX_CTX_CHECK(ctx); /* game-code idea 267 */                                                                 \
     if (banjo::hot::TryCustomOverride<&banjo::hot::n_##ID::Native>(ctx, base)) return;                           \
     if constexpr (DEFAULT)                                                                                       \
       BANJO_HOT_IN_PLACE_CALL(ID); /* game-code idea 20 */                                                       \
@@ -354,3 +393,14 @@ template <auto NativeFn>
     BANJO_HOT_POISON(ID);                                                                                        \
   }
 #endif  // BANJO_HOT_IN_PLACE
+
+// renut-ultimate (2026-12-16, the codegen predictor's flag sweep; the user's OK for flags on the hot units that keep results exact):
+// per-root options. app/src/cpu/hot/banjo_hot_opt.inc (a game's own list) gives roots an optimize attribute on a declaration before
+// their definitions (GCC applies a declaration's attribute to the definition; the always_inline members still inline). Beautiful
+// Katamari's: the 267 roots its job threads run (88 % of those threads' hot visits, 2.5 % of the main thread's) at -O2 -fno-tree-pre:
+// on the console all hot units at -O2 -fno-tree-pre made the job pool 4.3 % and the renderer 4.5 % cheaper but the main thread
+// 3.3 % dearer; this list alone (ABBA, 2026-12-16): main -0.75 %, job pool -1.0 %, render -4.3 %, all threads -2.5 % of CPU.
+// GCC only (clang ignores optimize with a warning a root). CMake RENUT_HOT_OPT_ROOTS OFF (RENUT_HOT_OPT_ROOTS_OFF): no list.
+#if !defined(RENUT_HOT_OPT_ROOTS_OFF) && defined(__GNUC__) && !defined(__clang__) && __has_include("hot/banjo_hot_opt.inc")
+#include "hot/banjo_hot_opt.inc"
+#endif

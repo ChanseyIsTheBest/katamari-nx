@@ -9,10 +9,12 @@
  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
  */
 
+#include <atomic>
 #include <chrono>
 
 #include <rex/cvar.h>
 #include <rex/kernel/xam/apps/xmp_app.h>
+#include <rex/kernel/xam/apps/xmp_state_rule.h>  // port 1031
 
 #include <random>
 
@@ -45,6 +47,20 @@ REXCVAR_DEFINE_BOOL(xmp_title_playback, true, "Audio",
 REXCVAR_DEFINE_BOOL(xmp_opus_standins, true, "Audio",
                     "pgr3-nx: a title playlist song's Ogg Opus stand-in NAME.opus beside it is played in its place. "
                     "false: the song's own file only, as before");
+
+// Port 1031 (burnout-nx): xmp_state_rule.h.
+REXCVAR_DEFINE_BOOL(xmp_notify_on_change, true, "Audio",
+                    "XMPPause and XMPContinue send XN_XMP_STATECHANGED only when the state changes (a game may call them every "
+                    "frame and take the next song at each notice). false: at every call, as before");
+REXCVAR_DEFINE_BOOL(xmp_missing_song_ends, true, "Audio",
+                    "A title playlist song whose file cannot be opened counts as ended after 5 seconds, like one that cannot "
+                    "be decoded, so the playlist goes on. false: \"playing\" without sound for good, as before");
+
+// Port 896 (upstream rexglue-sdk 3dcc18b, NCAAFootball14Recomp, via ncaa14-nx, 2026-12-07).
+REXCVAR_DEFINE_BOOL(xmp_create_title_playlist_enumerator, true, "Audio",
+                    "XMPCreateTitlePlaylistEnumerator (message 0x00070025: the XMP side of a title playlist enumerator, "
+                    "built after XamCreateEnumeratorHandle) answers success: a host has no custom soundtrack, so the "
+                    "enumerator is empty. false: the message is not handled, as before");
 
 // Port 489 (hardened 2026-12-02): the title playlist player's gain in one place: xmp_volume_override when 0 or more,
 // capped at 4 (+12 dB); below 0 or not a number, the title's own volume.
@@ -169,18 +185,26 @@ X_HRESULT XmpApp::XMPCreateTitlePlaylist(uint32_t songs_ptr, uint32_t song_count
 
 X_HRESULT XmpApp::XMPDeleteTitlePlaylist(uint32_t playlist_handle) {
   REXKRNL_DEBUG("XMPDeleteTitlePlaylist({:08X})", playlist_handle);
-  auto global_lock = global_critical_region_.Acquire();
-  auto it = playlists_.find(playlist_handle);
-  if (it == playlists_.end()) {
-    REXKRNL_ERROR("Playlist {:08X} not found", playlist_handle);
-    return X_E_NOTFOUND;
+  // Port 1031: stopped after the region is let go (the player takes its own lock first and the region under it, when it starts).
+  std::unique_ptr<Playlist> playlist;
+  bool stop = false;
+  {
+    auto global_lock = global_critical_region_.Acquire();
+    auto it = playlists_.find(playlist_handle);
+    if (it == playlists_.end()) {
+      REXKRNL_ERROR("Playlist {:08X} not found", playlist_handle);
+      return X_E_NOTFOUND;
+    }
+    playlist.reset(it->second);
+    playlists_.erase(it);
+    if (playlist.get() == active_playlist_) {
+      active_playlist_ = nullptr;
+      stop = true;
+    }
   }
-  auto playlist = it->second;
-  if (playlist == active_playlist_) {
+  if (stop) {
     XMPStop(0);
   }
-  playlists_.erase(it);
-  delete playlist;
   return X_E_SUCCESS;
 }
 
@@ -203,16 +227,19 @@ X_HRESULT XmpApp::XMPPlayTitlePlaylist(uint32_t playlist_handle, uint32_t song_h
   }
 
   // Start playlist. hexic2-nx (2026-11-04): the song asked for, or the first, and it is really played now.
-  active_playlist_ = playlist;
-  active_song_index_ = 0;
-  if (song_handle) {
-    for (size_t i = 0; i < playlist->songs.size(); ++i) {
-      if (playlist->songs[i]->handle == song_handle) {
-        active_song_index_ = static_cast<int>(i);
+  {
+    auto global_lock = global_critical_region_.Acquire();  // port 1031: against OnSongEnded, on the player's thread
+    active_playlist_ = playlist;
+    active_song_index_ = 0;
+    if (song_handle) {
+      for (size_t i = 0; i < playlist->songs.size(); ++i) {
+        if (playlist->songs[i]->handle == song_handle) {
+          active_song_index_ = static_cast<int>(i);
+        }
       }
     }
+    state_ = State::kPlaying;
   }
-  state_ = State::kPlaying;
   PlayActiveSong();
   OnStateChanged();
   kernel_state_->BroadcastNotification(kMsgPlaybackBehaviorChanged, 1);
@@ -221,22 +248,37 @@ X_HRESULT XmpApp::XMPPlayTitlePlaylist(uint32_t playlist_handle, uint32_t song_h
 
 X_HRESULT XmpApp::XMPContinue() {
   REXKRNL_DEBUG("XMPContinue()");
-  if (state_ == State::kPaused) {
-    state_ = State::kPlaying;
+  return PauseOrContinue(false);
+}
+
+// Port 1031 (burnout-nx): xmp_state_rule.h.
+X_HRESULT XmpApp::PauseOrContinue(bool pause) {
+  bool notify;
+  {
+    auto global_lock = global_critical_region_.Acquire();
+    const XmpChange change =
+        apps::PauseOrContinue(static_cast<XmpState>(state_), pause, REXCVAR_GET(xmp_notify_on_change));
+    state_ = static_cast<State>(change.state);
+    notify = change.notify;
   }
   if (auto* player = Player()) {
     player->SetPaused(state_ == State::kPaused);
   }
-  OnStateChanged();
+  if (notify) {
+    OnStateChanged();
+  }
   return X_E_SUCCESS;
 }
 
 X_HRESULT XmpApp::XMPStop(uint32_t unk) {
   assert_zero(unk);
   REXKRNL_DEBUG("XMPStop({:08X})", unk);
-  active_playlist_ = nullptr;  // ?
-  active_song_index_ = 0;
-  state_ = State::kIdle;
+  {
+    auto global_lock = global_critical_region_.Acquire();  // port 1031
+    active_playlist_ = nullptr;  // ?
+    active_song_index_ = 0;
+    state_ = State::kIdle;
+  }
   if (auto* player = Player()) {
     player->Stop();
   }
@@ -246,23 +288,19 @@ X_HRESULT XmpApp::XMPStop(uint32_t unk) {
 
 X_HRESULT XmpApp::XMPPause() {
   REXKRNL_DEBUG("XMPPause()");
-  if (state_ == State::kPlaying) {
-    state_ = State::kPaused;
-  }
-  if (auto* player = Player()) {
-    player->SetPaused(state_ == State::kPaused);
-  }
-  OnStateChanged();
-  return X_E_SUCCESS;
+  return PauseOrContinue(true);
 }
 
 X_HRESULT XmpApp::XMPNext() {
   REXKRNL_DEBUG("XMPNext()");
-  if (!active_playlist_ || active_playlist_->songs.empty()) {
-    return X_E_NOTFOUND;
+  {
+    auto global_lock = global_critical_region_.Acquire();  // port 1031
+    if (!active_playlist_ || active_playlist_->songs.empty()) {
+      return X_E_NOTFOUND;
+    }
+    state_ = State::kPlaying;
+    active_song_index_ = (active_song_index_ + 1) % active_playlist_->songs.size();
   }
-  state_ = State::kPlaying;
-  active_song_index_ = (active_song_index_ + 1) % active_playlist_->songs.size();
   PlayActiveSong();
   OnStateChanged();
   return X_E_SUCCESS;
@@ -270,14 +308,17 @@ X_HRESULT XmpApp::XMPNext() {
 
 X_HRESULT XmpApp::XMPPrevious() {
   REXKRNL_DEBUG("XMPPrevious()");
-  if (!active_playlist_ || active_playlist_->songs.empty()) {
-    return X_E_NOTFOUND;
-  }
-  state_ = State::kPlaying;
-  if (!active_song_index_) {
-    active_song_index_ = static_cast<int>(active_playlist_->songs.size()) - 1;
-  } else {
-    --active_song_index_;
+  {
+    auto global_lock = global_critical_region_.Acquire();  // port 1031
+    if (!active_playlist_ || active_playlist_->songs.empty()) {
+      return X_E_NOTFOUND;
+    }
+    state_ = State::kPlaying;
+    if (!active_song_index_) {
+      active_song_index_ = static_cast<int>(active_playlist_->songs.size()) - 1;
+    } else {
+      --active_song_index_;
+    }
   }
   PlayActiveSong();
   OnStateChanged();
@@ -297,12 +338,20 @@ rex::audio::WmaPlayer* XmpApp::Player() {
   return audio ? audio->wma_player() : nullptr;
 }
 
-void XmpApp::PlayActiveSong() {
+void XmpApp::PlayActiveSong(std::optional<uint64_t> ended) {
   auto* player = Player();
-  if (!player || !active_playlist_ || active_song_index_ >= static_cast<int>(active_playlist_->songs.size())) {
-    return;
+  std::string path;
+  int song = 0;
+  size_t songs = 0;
+  {
+    auto global_lock = global_critical_region_.Acquire();  // port 1031: the names only; the file is opened without it
+    if (!player || !active_playlist_ || active_song_index_ >= static_cast<int>(active_playlist_->songs.size())) {
+      return;
+    }
+    song = active_song_index_;
+    songs = active_playlist_->songs.size();
+    path = rex::string::to_utf8(active_playlist_->songs[song]->file_path);
   }
-  const std::string path = rex::string::to_utf8(active_playlist_->songs[active_song_index_]->file_path);
   // pgr3-nx (2026-12-01, the user: "WMA -> Opus ... please do this"): an Ogg Opus stand-in NAME.opus beside the song
   // (tools/pgr3_music_opus.py: NAME.wma.opus, NAME.mp3.opus) is played in its place (the player knows it by "OggS");
   // the game only hands XMP the names its playlists list, so a game folder with the stand-ins can leave the songs out.
@@ -313,11 +362,19 @@ void XmpApp::PlayActiveSong() {
   }
   rex::filesystem::File* opened = nullptr;
   if (!entry || XFAILED(entry->Open(rex::filesystem::FileAccess::kFileReadData, &opened)) || !opened) {
-    REXKRNL_WARN("[xmp] {}: cannot open the song", path);
+    // Port 1031 (burnout-nx): a song of no bytes, which the player gives up on and calls ended 5 s later.
+    static std::atomic<uint32_t> missing{0};
+    if (const uint32_t n = missing.fetch_add(1, std::memory_order_relaxed); n < 8 || (n & 63) == 0) {
+      REXKRNL_WARN("[xmp] {}: cannot open the song", path);
+    }
+    if (REXCVAR_GET(xmp_missing_song_ends)) {
+      player->Play([](uint8_t*, size_t, uint64_t) -> size_t { return 0; }, path,
+                   [this](uint64_t generation) { OnSongEnded(generation); }, ended);
+    }
     return;
   }
-  REXKRNL_INFO("[xmp] playing {} (song {} of {}, volume {:g}, playback mode {}, repeat mode {})", path, active_song_index_ + 1,
-               active_playlist_->songs.size(), volume_, uint32_t(playback_mode_), uint32_t(repeat_mode_));
+  REXKRNL_INFO("[xmp] playing {} (song {} of {}, volume {:g}, playback mode {}, repeat mode {})", path, song + 1,
+               songs, volume_, uint32_t(playback_mode_), uint32_t(repeat_mode_));
   std::shared_ptr<rex::filesystem::File> file(opened, [](rex::filesystem::File* f) { f->Destroy(); });
   player->SetVolume(TitlePlaylistGain(volume_));  // port 489
   player->SetPaused(state_ == State::kPaused);
@@ -326,34 +383,43 @@ void XmpApp::PlayActiveSong() {
         size_t read = 0;
         return XSUCCEEDED(file->ReadSync(std::span<uint8_t>(out, size), size_t(offset), &read)) ? read : 0;
       },
-      path, [this]() { OnSongEnded(); });
+      path, [this](uint64_t generation) { OnSongEnded(generation); }, ended);
 }
 
 // On the player's thread. The XDK's values as far as known: playback mode 1 shuffles, repeat mode 1 stops after the last song.
-void XmpApp::OnSongEnded() {
-  auto global_lock = global_critical_region_.Acquire();
-  if (!active_playlist_ || active_playlist_->songs.empty() || state_ == State::kIdle) {
+// Port 1031: the next song is chosen with the region held, and opened without it (the player's lock comes before the region, and an
+// SD card may take its time); a song the game started or stopped meanwhile stays.
+void XmpApp::OnSongEnded(uint64_t ended) {
+  auto* player = Player();
+  if (!player) {
     return;
   }
-  const int count = static_cast<int>(active_playlist_->songs.size());
-  if (uint32_t(repeat_mode_) == 1 && active_song_index_ + 1 >= count) {
-    REXKRNL_INFO("[xmp] the playlist ended");
-    active_playlist_ = nullptr;
-    active_song_index_ = 0;
-    state_ = State::kIdle;
-    if (auto* player = Player()) {
-      player->Stop();
+  bool over = false;
+  {
+    auto global_lock = global_critical_region_.Acquire();
+    if (!active_playlist_ || active_playlist_->songs.empty() || state_ == State::kIdle || player->generation() != ended) {
+      return;
     }
-    OnStateChanged();
+    const int count = static_cast<int>(active_playlist_->songs.size());
+    if (uint32_t(repeat_mode_) == 1 && active_song_index_ + 1 >= count) {
+      REXKRNL_INFO("[xmp] the playlist ended");
+      active_playlist_ = nullptr;
+      active_song_index_ = 0;
+      state_ = State::kIdle;
+      over = true;
+    } else if (uint32_t(playback_mode_) == 1 && count > 1) {
+      static std::minstd_rand random{std::random_device{}()};
+      active_song_index_ = (active_song_index_ + 1 + static_cast<int>(random() % uint32_t(count - 1))) % count;
+    } else {
+      active_song_index_ = (active_song_index_ + 1) % count;
+    }
+  }
+  if (!over) {
+    PlayActiveSong(ended);
     return;
   }
-  if (uint32_t(playback_mode_) == 1 && count > 1) {
-    static std::minstd_rand random{std::random_device{}()};
-    active_song_index_ = (active_song_index_ + 1 + static_cast<int>(random() % uint32_t(count - 1))) % count;
-  } else {
-    active_song_index_ = (active_song_index_ + 1) % count;
-  }
-  PlayActiveSong();
+  player->Stop(ended);
+  OnStateChanged();
 }
 
 X_HRESULT XmpApp::DispatchMessageSync(uint32_t message, uint32_t buffer_ptr,
@@ -570,6 +636,28 @@ X_HRESULT XmpApp::DispatchMessageSync(uint32_t message, uint32_t buffer_ptr,
         XmpPollDelay(std::chrono::milliseconds(10));  // port 143
       }
 
+      return X_E_SUCCESS;
+    }
+    case 0x00070025: {
+      // Port 896: XMPCreateTitlePlaylistEnumerator(xmp_client, unk_1, scratch_ptr): the XMP side of a title playlist
+      // enumerator. The result is empty (see XamCreateEnumeratorHandle); the buffer is read for its three words only
+      // when it is there and large enough, and a short or missing one is refused.
+      static const bool enumerator_on = REXCVAR_GET(xmp_create_title_playlist_enumerator);
+      if (!enumerator_on) {
+        break;
+      }
+      struct {
+        rex::be<uint32_t> xmp_client;
+        rex::be<uint32_t> unk_1;
+        rex::be<uint32_t> scratch_ptr;
+      }* args = buffer_ptr ? memory_->TranslateVirtual<decltype(args)>(buffer_ptr) : nullptr;
+      static_assert_size(decltype(*args), 12);
+      if (!args || (buffer_length && buffer_length < 12)) {
+        return X_E_INVALIDARG;
+      }
+
+      REXKRNL_DEBUG("XMPCreateTitlePlaylistEnumerator({:08X}, {:08X}, {:08X}) -> 0 entries",
+                    uint32_t(args->xmp_client), uint32_t(args->unk_1), uint32_t(args->scratch_ptr));
       return X_E_SUCCESS;
     }
     case 0x00070029: {

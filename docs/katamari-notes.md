@@ -329,6 +329,12 @@ render thread between its halves, as much as most targets; only the fast draw pa
 8.6 vs 9.8 ms). **The user (16:5x): the emulator is not for performance A/Bs**, only for the picture; the A/B is the
 console's (renut_ab.toml in the package).
 
+### Which thread is which in the A/B's lines (2026-12-27, console)
+
+The drawing thread (`XT@82225E10`) calls Swap, so the lines' "main thread" is the drawing thread, not `Main XThread`,
+which has a column of its own since port 1593. Every "main thread" number of a Katamari A/B before that is the drawing
+thread's (663: -0.046 ms, 669: -0.177 ms); what a change did to `Main XThread` was only inside "all threads".
+
 ## Codegen options: the register diet (2026-10-30 evening, the user's request)
 
 Every codegen option banjo-nx uses is now on. The three this morning left out needed this game's audits, done on a
@@ -705,6 +711,8 @@ that (a busy moment) it still catches up as before.
   original's order: every call with `katamari_hand_transform_chain_verify` or `banjo_cpu_verify`, else the first
   2000 calls and one in 256. On the A57 the original stored each matrix (byte-swapped) and the next native loaded it
   back at once: failed store forwarding, plus fourteen vector registers written to the context per product.
+  Since port 1861 each of its four paths is a straight line of its own (`Paths`, `PathB`, `PathX`) with every matrix in registers: one
+  body for all four saved and loaded its own vector registers for a quarter of its time (`RENUT_HAND_CHAIN_STRAIGHT=OFF`: as before).
 - `sub_82265C08`: the visibility manager's box test, sub_822683D0's hot loop: the eight corners without each one's
   store, 4-byte store and reload through the stack, the loop's invariant merges once, and the next object of the
   walk (the link at +1500, read only when it is on the corners' own page) prefetched while this one is tested.
@@ -934,3 +942,29 @@ train it as well and increment the version", then "make sure logging is off besi
   records), and the pipeline list of the console after that session (list version 9; 1.0.2's, version 7, is not read): 351 stage variants of 58 shaders.
 - **Traps:** `CMAKE_EXTRA` reaches only a new build folder: an instrumented folder kept an older profile folder's name, and the first merge added the session to
   an older profile there. Look at the folder's CMakeCache.txt, and merge into an empty folder.
+
+## 1.0.4 (2026-12-29)
+
+The user: "let's prepare the next offical release of beautiful katamari up the version by 0.0.1 prepare an instrumented .nro make sure all
+logging off besides crash logging and set default MSAA to 0x and default AA for both handheld and docked to CMAA2 please".
+- **In it:** the base's ports 767 to 2080, on the generated tree regen_s27.
+- **Settings, against 1.0.3:** `msaa_level` 1 (it was 4) in both tomls, `renut_aa_handheld` and `renut_aa_docked` "CMAA2" in the built-in ones; the
+  menu's reset gives the same. Of the 2,021 keys 1.0.3 had, three have another default (`tools/cvar_default_diff.py --rev 1d9bebf81`): `banjo_show_fps`
+  false (the built-in settings said so before), `thread_alertable_slice_ms` 50, and a code generator's flag. `log_level` "off" is built in.
+- **A player who comes from 1.0.3** has a `katamari.toml` with `msaa_level = 4` in it, which the game wrote at its first start: 4x MSAA stays there, with
+  CMAA2 in SMAA's place. Only a new file, or the menu, turns MSAA off.
+- **CMAA2 over the whole picture** (the user, after a level of the instrumented build: "the prince in the corner during levels and the item pickup in corner
+  during levels and the menus when selecting save file don't have AA fix that please"): port 2081, `renut_aa_whole_picture`, on in the built-in settings.
+  The Prince, the thing picked up and the King are drawn after the depth of field's copy, which CMAA2 followed; a menu has no such copy. With 4x MSAA
+  in 1.0.3 they had MSAA's edges. Checked with before/after pictures of the same frames (attract levels, the save files' menu, the hub).
+- **Training:** both builds from the same source folder, the profile in an empty folder of its own; the instrumented one without LTO.
+  The user played it on 2026-12-29: 6.5 MB of stream, 587 `.gcda`, largest arc count 388,940,839. `tools/bulk_shard_map.py <profile folder>` by hand after
+  the merge (`pgo_merge.py` runs it only for a folder named `pgo-inplace`): 1,469 of 1,469 copies in their shard.
+- **Final:** PGO use, LTO, in place, release shaders, with port 2081 made after the training; 49,488,164 bytes, SHA-256
+  dc5f4ece1accc08022f1569a53f29117658a8355fb0aa0245ddcb14c96de0e07. Of draw.cpp's 1,452 functions one has no counts (the hook port 2081 changed).
+- **For the installer:** the page's passes, translator and uam had to be the base's of today (the template was behind: ports 1100 to 2011). The pipeline
+  list is the console's after the training, each pipeline with one sample (the default now) and those met with four; 2x and 8x are left out.
+  `test/full_node.mjs` on the game: 195 shaders, 123 as the native chain makes them byte for byte and 72 but for the numbers in variable names (another
+  DXC); 563 variants; the final NRO in Ryujinx with these files compiles 4 shaders in 100 s. `test/check_zip.py`: 1,392 game files right.
+- **The profile** is in `pgo-inplace/` (587 `.gcda`); a build from it needs `tools/bulk_shard_map.py pgo-inplace` before the copies are written, and its
+  sources at the path of the training (docs/building.md, section 4).

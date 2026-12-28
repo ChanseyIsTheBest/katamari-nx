@@ -80,6 +80,7 @@ static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC,
 #include <rex/logging.h>
 #include <rex/sys_counters.h>
 #include <rex/thread/timer_queue.h>
+#include <rex/thread/yield_rules.h>  // ports 999, 1000
 
 #include <sched.h>
 
@@ -197,6 +198,35 @@ REXCVAR_DEFINE_BOOL(thread_mutant_release_lockfree, true, "Threading",
                     "release, as before")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+// Port 930 (mua2-nx d16a208d, 2026-12-15): port 727 (upstream ReXGlue v0.14.0's d48a36c, issue 719) as threading_posix.cpp has
+// it: a Resume to 0 posts the suspend semaphore only for a thread that suspended itself on it, and resumes with
+// svcSetThreadActivity only a thread paused that way (a stale token let a later self-suspension run on).
+REXCVAR_DEFINE_BOOL(thread_suspend_tokens, true, "Threading",
+                    "Switch: a Resume posts the suspend semaphore only for a thread that suspended itself on it, "
+                    "and resumes with svcSetThreadActivity only a thread paused that way. false: both on every "
+                    "resume to 0, as before (a stale token: a later self-suspension does not stop)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// Port 931 (mua2-nx d16a208d, 2026-12-15): port 674 (prototype-nx's condition lock spin) went into threading_posix.cpp only, so a
+// build with REX_THREADING_HORIZON_WAITS (this file) never had it. The same key, default and form as there.
+REXCVAR_DEFINE_INT32(thread_condition_lock_spin, 64, "Threading",
+                     "Port 674 (prototype-nx, 2026-12-04): tries of a condition's taken mutex (an event's, a semaphore's, "
+                     "a mutant's) before blocking in the kernel, a CPU yield hint between tries; the same exclusion, only "
+                     "how a taken lock is waited for changes. 0 = block at once, as before")
+    .range(0, 1024)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// Port 932 (mua2-nx d16a208d, 2026-12-15; runs D and E2: one semaphore of MUA2's job system, 18,500 blocking waits a second at about
+// 6 us each in the main thread's waits): a semaphore wait that finds no count watches the count this many CPU
+// yields with its mutex released before it blocks, as thread_event_spin does for an event. A
+// release during the watch finds nobody blocked and puts the unit in the count (no kernel wake on the releasing
+// thread); the watcher then takes the mutex and the count as any waiter does, and another thread may take the count
+// first, as without the watch. The same results; only CPU time and wake-ups change. 0 = block at once, as before.
+REXCVAR_DEFINE_INT32(thread_semaphore_spin, 0, "Threading",
+                     "mua2-nx (with thread_semaphore_address_wait): a semaphore wait that finds no count watches it this "
+                     "many CPU yields before it blocks, so a release soon after costs no sleep and "
+                     "wake on either side. 0: block at once, as before (an A/B: it trades CPU time)")
+    .range(0, 100000)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 namespace {
 // Port 146 (thread_mutant_release_lockfree), read once.
 bool MutantLockfree() {
@@ -206,7 +236,47 @@ bool MutantLockfree() {
 }
 } // namespace
 
-REXCVAR_DEFINE_INT32(thread_alertable_slice_ms, 8, "Threading",
+// Port 674 (prototype-nx, 2026-12-04; run51: 5.6 % of main's time in pthread_mutex_lock inside a semaphore's Release),
+// as threading_posix.cpp has it, in this file by port 931: a condition's mutex is held for a few loads and stores, so a
+// lock that finds it taken tries again a bounded number of times (a CPU yield hint between tries) before the kernel's
+// arbitration, which costs a system call on each side. The same exclusion: only how a taken lock is waited for changes.
+[[gnu::always_inline]] inline void LockConditionMutex(std::unique_lock<std::mutex> &lock) {
+  if (lock.try_lock()) [[likely]]
+    return;
+  static std::atomic<int64_t> tries_latch{std::numeric_limits<int64_t>::min()};  // port 459
+  const int32_t tries = ::rex::LatchedInt(tries_latch, [&] { return int32_t(REXCVAR_GET(thread_condition_lock_spin)); });
+  for (int32_t i = 0; i < tries; ++i) {
+#if defined(__aarch64__)
+    __asm__ __volatile__("yield");
+#elif defined(__x86_64__)
+    __builtin_ia32_pause();
+#endif
+    if (lock.try_lock())
+      return;
+  }
+  lock.lock();
+}
+
+// Port 997 (gracemeria-nx, Wivi2013, 2026-12-26: Ace Combat 6 hands every frame between its main and drawing threads with
+// SignalObjectAndWait and could freeze for good; it turned port 404's key on for every event). SignalAndWait says how.
+REXCVAR_DEFINE_BOOL(thread_signal_wait_exact, true, "Threading",
+                    "Switch, with thread_event_address_wait: SignalObjectAndWait on an event signals and starts waiting in "
+                    "one step, as on the 360: the thread counts as waiting before its signal, so a Set (even with a Reset "
+                    "right after) by the thread it released still reaches it, and from then on a release of that event goes "
+                    "only to a thread that was waiting when it was made. PulseEvent and every other event stay as they are "
+                    "(thread_event_pulse_exact). false: signal, then wait, as before (a lost release can stop both threads "
+                    "for good)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+namespace {
+[[maybe_unused]] bool SignalWaitExact() {
+  static std::atomic<int8_t> on_latch{0};
+  return ::rex::LatchedFlag(on_latch, [&] { return bool(REXCVAR_GET(thread_signal_wait_exact)); });
+}
+} // namespace
+// Port 2050 (brazuca-nx, xsaja, 2026-12-28): 50 ms, was 8. Its game has 18 threads that wait alertable for ever: 2,265 wakes a second on the
+// game's cores for a look that never finds anything, because a queued call wakes the wait itself (alertable_wait_test.py: at once with the look
+// only every second).
+REXCVAR_DEFINE_INT32(thread_alertable_slice_ms, 50, "Threading",
                      "With thread_wait_blocking: longest an alertable wait "
                      "sleeps before it re-checks the "
                      "APC queue (safety net; the wake-up normally arrives "
@@ -261,6 +331,21 @@ REXCVAR_DEFINE_BOOL(switch_yield_wake_on_progress, false, "Kernel",
                     "ends early when the title reports progress "
                     "(RexProgressBump: Blur's jobs finishing or being pushed). "
                     "false: a plain sleep");
+// Port 999 (smwos-nx, Zumoly, 2026-12-26; timing only): rex/thread/yield_rules.h's SmartNap says how.
+REXCVAR_DEFINE_BOOL(switch_smart_nap, false, "Kernel",
+                    "Switch (smwos-nx; timing only): a guest thread's Sleep(0) (KeDelayExecutionThread of 0, a thread whose "
+                    "priority the game did not raise) is a yield the first time, then a sleep of up to 100 us that ends when "
+                    "the title reports progress (RexProgressBump). false: always a 100 us sleep, 0.2-0.4 ms on the console, "
+                    "as before. Off: how long a polling thread gives its core up changes, a console A/B first (Spider-Man: "
+                    "Web of Shadows: about 4 ms of a 52-90 ms frame, with its main thread's priority raised)");
+// Port 1000 (sleeping-dogs-nx, BanhMi93P, 2026-12-26; timing only): see MaybeYield.
+REXCVAR_DEFINE_INT32(switch_yield_exempt_limit, 0, "Kernel",
+                     "Switch (sleeping-dogs-nx; timing only): a thread named in switch_yield_backoff_exempt sleeps "
+                     "switch_yield_backoff_us after all once it has yielded this many times in a row within 20 us each "
+                     "(sleeping-dogs-nx: 256). A yield never lets a lower priority thread run, so such a thread that spins on "
+                     "a lock held by one on its core could spin for ever. 0 = never, as before: the names are there for "
+                     "threads that must not sleep, and a wait as long as a frame reaches any limit")
+    .range(0, 1000000);
 #endif
 
 // blur-nx (2026-11-13, #34): the progress word and the threads asleep on it
@@ -278,6 +363,22 @@ extern "C" void RexProgressBump() {
   }
 #endif
 }
+
+#if defined(__SWITCH__)
+// Port 999 (switch_smart_nap): XThread::Delay's Sleep(0) of a low priority thread; false: the key is off, nothing was done.
+extern "C" bool RexSmartNap() {
+  if (!REXCVAR_GET(switch_smart_nap)) return false;
+  struct Arbiter {
+    static void WaitIfEqual(std::atomic<uint32_t>* word, uint32_t value, int64_t ns) {
+      RexSwitchWaitIfEqual(reinterpret_cast<volatile uint32_t*>(word), value, ns);
+    }
+  };
+  thread_local rex::thread::SmartNapState state;
+  rex::thread::SmartNap<Arbiter>(state, g_rex_progress, g_rex_progress_sleepers, [] { sched_yield(); });
+  __sync_synchronize();
+  return true;
+}
+#endif
 
 namespace rex::thread {
 
@@ -486,6 +587,23 @@ void MaybeYield() {
     __sync_synchronize();
     return;
   }
+  // Port 1000 (sleeping-dogs-nx, BanhMi93P, 2026-12-26; switch_yield_exempt_limit, off): an exempt thread always yielded, and a
+  // yield runs only threads of its own priority on its core: one of a raised priority that spins on a lock whose owner waits
+  // for that core would spin for ever. With the key it sleeps like the others, after many more quick yields.
+  if (g_rex_yield_backoff_exempt && REXCVAR_GET(switch_yield_backoff) && REXCVAR_GET(switch_yield_exempt_limit) > 0) {
+    thread_local std::chrono::steady_clock::time_point previous{};
+    thread_local uint32_t in_a_row = 0;
+    in_a_row = std::chrono::steady_clock::now() - previous < std::chrono::microseconds(20) ? in_a_row + 1 : 0;
+    if (ExemptYieldSleeps(in_a_row, uint32_t(REXCVAR_GET(switch_yield_exempt_limit)))) {
+      const timespec rest = {0, std::clamp(REXCVAR_GET(switch_yield_backoff_us), 1, 2000) * 1000L};
+      nanosleep(&rest, nullptr);
+    } else {
+      sched_yield();
+    }
+    previous = std::chrono::steady_clock::now();
+    __sync_synchronize();
+    return;
+  }
 #endif
   sched_yield();
   __sync_synchronize();
@@ -639,6 +757,20 @@ public:
       wp->Poke();
     }
   }
+  // Port 997 (SignalAndWait), as in threading_posix.cpp (port 404's hooks): ArmWait counts the thread as waiting on this
+  // object (true: only an event on the address wait) and gives its mark; it then calls WaitArmed, which un-counts it on
+  // every way out except kTimeout with `keep`, or DisarmWait.
+  virtual bool ArmWait(uint32_t *armed_gen) {
+    (void)armed_gen;
+    return false;
+  }
+  virtual void DisarmWait(uint32_t armed_gen) { (void)armed_gen; }
+  virtual WaitResult WaitArmed(std::chrono::milliseconds timeout, const std::atomic<bool> *interrupt,
+                               uint32_t armed_gen, bool keep) {
+    (void)armed_gen;
+    (void)keep;
+    return Wait(timeout, interrupt);
+  }
   // Wakes a thread blocked in Wait() on this condition without signalling it
   // (alertable wait interrupted by a queued callback). The waiter's predicate
   // sees its interrupt flag.
@@ -667,7 +799,7 @@ public:
                               : std::chrono::steady_clock::now() + timeout;
     std::unique_lock<std::mutex> lock(mutex_, std::defer_lock);
     if (timeout.count() > 0) {
-      lock.lock();
+      LockConditionMutex(lock);  // port 931 (674)
     } else {
       int32_t try_spin = 0;
       while (!lock.try_lock()) {
@@ -1123,7 +1255,8 @@ public:
     if (AddressWaitOn()) {
       int32_t wake;
       {
-        auto lock = std::unique_lock<std::mutex>(mutex_);
+        auto lock = std::unique_lock<std::mutex>(mutex_, std::defer_lock);
+        LockConditionMutex(lock);  // port 931 (674)
         wake = address_.SetLocked(manual_reset_, signal_);
       }
       if (wake) {
@@ -1137,7 +1270,8 @@ public:
 #endif
     uint32_t waiters;
     {
-      auto lock = std::unique_lock<std::mutex>(mutex_);
+      auto lock = std::unique_lock<std::mutex>(mutex_, std::defer_lock);
+      LockConditionMutex(lock);  // port 931 (674)
       __atomic_store_n(&signal_, true, __ATOMIC_SEQ_CST);
       waiters = cond_waiters_;
     }
@@ -1151,8 +1285,16 @@ public:
 
   void Reset() {
     // Port 483: no unlocked early return when already clear (see Signal).
-    auto lock = std::unique_lock<std::mutex>(mutex_);
+    auto lock = std::unique_lock<std::mutex>(mutex_, std::defer_lock);
+    LockConditionMutex(lock);  // port 931 (674)
     __atomic_store_n(&signal_, false, __ATOMIC_SEQ_CST);
+  }
+
+  // Port 1298: Event::ReadState.
+  bool State() {
+    auto lock = std::unique_lock<std::mutex>(mutex_, std::defer_lock);
+    LockConditionMutex(lock);
+    return signal_;
   }
 
 #if defined(__SWITCH__)
@@ -1160,8 +1302,45 @@ public:
   // on address_ (address_event_core.h).
   WaitResult Wait(std::chrono::milliseconds timeout,
                   const std::atomic<bool> *interrupt = nullptr) override {
+    return AddressWait(timeout, interrupt, false, 0, false);
+  }
+
+  // Port 997 (thread_signal_wait_exact): threading_posix.cpp's SignalAndWait says how; this event alone has strict
+  // grants (address_event_core.h) from its first arm on.
+  bool ArmWait(uint32_t *armed_gen) override {
+    if (!AddressWaitOn() || !SignalWaitExact()) {
+      return false;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    address_.SetStrict(true);
+    *armed_gen = address_.ArmLocked();
+    return true;
+  }
+  void DisarmWait(uint32_t armed_gen) override {
+    bool set;
+    int32_t wake;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      set = address_.DisarmLocked(manual_reset_, signal_, armed_gen, &wake);
+    }
+    if (wake) {
+      address_.Wake(wake);
+    }
+    if (set) {
+      NotifyMulti();
+    }
+  }
+  WaitResult WaitArmed(std::chrono::milliseconds timeout, const std::atomic<bool> *interrupt,
+                       uint32_t armed_gen, bool keep) override {
+    return AddressWait(timeout, interrupt, true, armed_gen, keep);
+  }
+
+  // `armed` (port 997): the thread was counted by ArmWait (its mark: armed_gen); every way out of here un-counts it,
+  // except kTimeout with `keep`.
+  WaitResult AddressWait(std::chrono::milliseconds timeout, const std::atomic<bool> *interrupt, bool armed,
+                         uint32_t armed_gen, bool keep) {
     if (!AddressWaitOn()) {
-      return PosixConditionBase::Wait(timeout, interrupt);
+      return PosixConditionBase::Wait(timeout, interrupt);  // never armed
     }
     // blur-nx (2026-11-17, the Renut audit's #13, thread_event_spin): an
     // unsignalled event is watched this many CPU yields before the wait takes
@@ -1172,7 +1351,7 @@ public:
     // single-copy atomic).
     static std::atomic<int64_t> spin_latch{std::numeric_limits<int64_t>::min()};  // port 459
     const int32_t spin = int32_t(::rex::LatchedInt(spin_latch, [&] { return int32_t(REXCVAR_GET(thread_event_spin)); }));
-    if (spin > 0 && timeout.count() != 0) {
+    if (spin > 0 && timeout.count() != 0 && !armed) {
       for (int32_t i = 0;
            i < spin && !__atomic_load_n(&signal_, __ATOMIC_ACQUIRE); ++i) {
 #if defined(__aarch64__)
@@ -1185,8 +1364,8 @@ public:
                               ? std::chrono::steady_clock::time_point::max()
                               : std::chrono::steady_clock::now() + timeout;
     std::unique_lock<std::mutex> lock(mutex_, std::defer_lock);
-    if (timeout.count() > 0) {
-      lock.lock();
+    if (timeout.count() > 0 || armed) {  // armed: the lock is needed to un-count the thread anyway
+      LockConditionMutex(lock);  // port 931 (674)
     } else {
       int32_t try_spin = 0;
       while (!lock.try_lock()) {
@@ -1199,26 +1378,33 @@ public:
         return WaitResult::kTimeout;
       }
     }
+    if (armed && address_.TakeGrantLocked(armed_gen)) {
+      return WaitResult::kSuccess;  // port 997: a Set released it before it blocked
+    }
     if (signal_) {
+      if (armed) address_.LeaveLocked();
       post_execution();
       return WaitResult::kSuccess;
     }
     if (interrupt && interrupt->load(std::memory_order_acquire)) {
+      if (armed && !keep) address_.LeaveLocked();
       return WaitResult::kTimeout; // interrupted by a queued user callback
     }
     if (!infinite && std::chrono::steady_clock::now() >= deadline) {
+      if (armed && !keep) address_.LeaveLocked();
       return WaitResult::kTimeout;
     }
     constexpr int64_t kSafetyNs =
         100'000'000; // a blocked thread re-checks every 100 ms unwoken (a net)
     switch (address_.Block(lock, signal_, interrupt, infinite, deadline,
-                           kSafetyNs)) {
+                           kSafetyNs, armed, armed_gen)) {
     case detail::AddressWaitResult::kSignaled:
       post_execution();
       return WaitResult::kSuccess;
     case detail::AddressWaitResult::kGranted:
       return WaitResult::kSuccess;
     default:
+      if (armed && keep) address_.RearmLocked();  // port 997 (the lock is held)
       return WaitResult::kTimeout;
     }
   }
@@ -1293,7 +1479,8 @@ public:
     if (AddressWaitOn()) {
       int32_t wake = 0;
       {
-        auto lock = std::unique_lock<std::mutex>(mutex_);
+        auto lock = std::unique_lock<std::mutex>(mutex_, std::defer_lock);
+        LockConditionMutex(lock);  // port 931 (674)
         if (release_count > maximum_count_ - count_) {
           return false;
         }
@@ -1317,7 +1504,8 @@ public:
       return true;
     }
 #endif
-    auto lock = std::unique_lock<std::mutex>(mutex_);
+    auto lock = std::unique_lock<std::mutex>(mutex_, std::defer_lock);
+    LockConditionMutex(lock);  // port 931 (674)
     if (release_count > maximum_count_ - count_) {
       return false;
     }
@@ -1357,9 +1545,25 @@ public:
     const auto deadline = infinite
                               ? std::chrono::steady_clock::time_point::max()
                               : std::chrono::steady_clock::now() + timeout;
+    // Port 932 (mua2-nx, thread_semaphore_spin; thread_event_spin's form): with no count, the count is watched (no
+    // mutex held) this many yields before the locked path below; a unit released meanwhile goes to the count (nobody
+    // is blocked) and that path takes it as before. Bounded, so a timed wait overruns its deadline by the watch at
+    // most (microseconds; the deadline is checked again below before blocking).
+    static std::atomic<int64_t> spin_latch{std::numeric_limits<int64_t>::min()};  // port 459
+    const int32_t spin = int32_t(::rex::LatchedInt(spin_latch, [&] { return int32_t(REXCVAR_GET(thread_semaphore_spin)); }));
+    if (spin > 0 && timeout.count() != 0 && !LikelySignaled()) {
+      for (int32_t i = 0; i < spin; ++i) {
+#if defined(__aarch64__)
+        asm volatile("yield" ::: "memory");
+#endif
+        if (LikelySignaled() || (interrupt && interrupt->load(std::memory_order_acquire))) {
+          break;
+        }
+      }
+    }
     std::unique_lock<std::mutex> lock(mutex_, std::defer_lock);
     if (timeout.count() > 0) {
-      lock.lock();
+      LockConditionMutex(lock);  // port 931 (674)
     } else {
       int32_t try_spin = 0;
       while (!lock.try_lock()) {
@@ -1485,9 +1689,12 @@ public:
     // mutex_ is released only by the wait itself) and notifies. The owner's id
     // is read by its own thread only before the count goes to 0, and written by
     // the next owner only after it saw 0.
+    // Port 1000 (sleeping-dogs-nx, 2026-12-26): the owner's id is cleared before the count goes to 0 and written before it
+    // goes up (post_execution), so a second release by the last owner cannot free the next one's: threading_posix.cpp.
     if (MutantLockfree()) {
-      if (owner_ == std::this_thread::get_id() &&
-          __atomic_load_n(&count_, __ATOMIC_RELAXED) > 0) {
+      if (uint32_t held; owner_ == std::this_thread::get_id() &&
+                         (held = __atomic_load_n(&count_, __ATOMIC_RELAXED)) > 0) {
+        if (held == 1) owner_ = std::thread::id{};
         if (__atomic_fetch_sub(&count_, 1u, __ATOMIC_SEQ_CST) == 1) {
           static std::atomic<int8_t> skip_idle_latch{0};  // port 459: latched without a guard
           const bool skip_idle = ::rex::LatchedFlag(skip_idle_latch, [&] { return bool(REXCVAR_GET(thread_signal_skip_idle)); });
@@ -1509,7 +1716,9 @@ public:
     if (owner_ == std::this_thread::get_id() && count_ > 0) {
       bool released = false;
       {
-        auto lock = std::unique_lock<std::mutex>(mutex_);
+        auto lock = std::unique_lock<std::mutex>(mutex_, std::defer_lock);
+        LockConditionMutex(lock);  // port 931 (674)
+        if (count_ == 1) owner_ = std::thread::id{};  // port 1000
         --count_;
         // Free to be acquired by another thread
         released = count_ == 0;
@@ -1535,11 +1744,11 @@ private:
     return count_ == 0 || owner_ == std::this_thread::get_id();
   }
   inline void post_execution() override {
+    owner_ = std::this_thread::get_id();  // port 1000: before the count
     if (MutantLockfree()) // port 146
       __atomic_fetch_add(&count_, 1u, __ATOMIC_SEQ_CST);
     else
       count_++;
-    owner_ = std::this_thread::get_id();
   }
   uint32_t count_;
   std::thread::id owner_;
@@ -2440,16 +2649,25 @@ public:
     if (suspend_count_ == 0 && state_ == State::kSuspended) {
       state_ = State::kRunning;
 #if defined(__SWITCH__)
+      // Port 930 (mua2-nx): port 727 as threading_posix.cpp has it (thread_suspend_tokens).
+      static std::atomic<int8_t> tokens_latch{0};  // port 459: latched without a guard
+      const bool tokens = ::rex::LatchedFlag(tokens_latch, [&] { return bool(REXCVAR_GET(thread_suspend_tokens)); });
       // Counterpart of RexSwitchPauseThread in Suspend(). The semaphore below
       // wakes a thread that suspended itself from WaitSuspended(); this call
       // resumes a thread that was paused from outside. Both are needed,
       // because they are two different suspension paths.
-      if (!pthread_equal(thread_, pthread_self()) && !HandleGone()) {
+      if ((!tokens || svc_paused_) && !pthread_equal(thread_, pthread_self()) && !HandleGone()) {
         RexSwitchResumeThread(thread_);
       }
-#endif
+      svc_paused_ = false;
+      if (!tokens || token_owed_) {
+        token_owed_ = false;
+        sem_post(suspend_sem_ptr());
+      }
+#else
       // Async-signal-safe wakeup for WaitSuspended() from signal handler path.
       sem_post(suspend_sem_ptr());
+#endif
     }
     state_signal_.notify_all();
     return true;
@@ -2468,6 +2686,11 @@ public:
       }
       state_ = State::kSuspended;
       ++suspend_count_;
+#if defined(__SWITCH__)
+      if (is_current_thread) {
+        token_owed_ = true;  // port 930 (727): the resume to 0 posts the semaphore this wait takes
+      }
+#endif
     }
 
     if (is_current_thread) {
@@ -2485,7 +2708,14 @@ public:
     // as random corruption.
     //
     // svcSetThreadActivity is the system's real mechanism.
-    return !HandleGone() && RexSwitchPauseThread(thread_) == 0;
+    if (HandleGone() || RexSwitchPauseThread(thread_) != 0) {
+      return false;
+    }
+    {
+      std::unique_lock<std::mutex> lock(state_mutex_);
+      svc_paused_ = true;  // port 930 (727): the resume to 0 resumes it with svcSetThreadActivity
+    }
+    return true;
 #else
     int result =
         pthread_kill(thread_, GetSystemSignal(SignalType::kThreadSuspend));
@@ -2593,6 +2823,10 @@ private:
   int exit_code_;
   State state_;            // Protected by state_mutex_
   uint32_t suspend_count_; // Protected by state_mutex_
+#if defined(__SWITCH__)
+  bool token_owed_ = false;  // port 930 (727): a self-suspension waits on the semaphore (state_mutex_)
+  bool svc_paused_ = false;  // port 930 (727): paused with svcSetThreadActivity (state_mutex_)
+#endif
 #if defined(__APPLE__)
   sem_t *suspend_sem_ = SEM_FAILED;
   sem_t *suspend_sem_ptr() { return suspend_sem_; }
@@ -2826,12 +3060,30 @@ WaitResult SignalAndWait(WaitHandle *wait_handle_to_signal,
       posix_wait_handle_to_wait_on == nullptr) {
     return WaitResult::kFailed;
   }
+  // Port 997 (gracemeria-nx, 2026-12-26; thread_signal_wait_exact, on): threading_posix.cpp's SignalAndWait says how.
+  struct ArmedWait {
+    PosixConditionBase *condition = nullptr;
+    uint32_t gen = 0;
+    ~ArmedWait() {
+      if (condition) condition->DisarmWait(gen);
+    }
+    WaitResult Wait(PosixConditionBase &on, std::chrono::milliseconds t, const std::atomic<bool> *interrupt, bool keep) {
+      if (!condition) return on.Wait(t, interrupt);
+      const WaitResult r = on.WaitArmed(t, interrupt, gen, keep);
+      if (!keep || r != WaitResult::kTimeout) condition = nullptr;  // WaitArmed un-counted it
+      return r;
+    }
+  } armed;
+  if (posix_wait_handle_to_signal != posix_wait_handle_to_wait_on &&
+      posix_wait_handle_to_wait_on->condition().ArmWait(&armed.gen)) {
+    armed.condition = &posix_wait_handle_to_wait_on->condition();
+  }
   if (!posix_wait_handle_to_signal->condition().Signal()) {
     return WaitResult::kFailed;
   }
 
   if (!is_alertable) {
-    return posix_wait_handle_to_wait_on->condition().Wait(timeout);
+    return armed.Wait(posix_wait_handle_to_wait_on->condition(), timeout, nullptr, false);
   }
 
   ScopedAlertableState alertable_state_guard(true);
@@ -2842,8 +3094,8 @@ WaitResult SignalAndWait(WaitHandle *wait_handle_to_signal,
     if (DispatchCurrentThreadUserCallback()) {
       return WaitResult::kUserCallback;
     }
-    result = posix_wait_handle_to_wait_on->condition().Wait(
-        ComputeAlertableWaitTimeout(deadline), interrupt);
+    result = armed.Wait(posix_wait_handle_to_wait_on->condition(), ComputeAlertableWaitTimeout(deadline), interrupt,
+                        true);
     if (result != WaitResult::kTimeout) {
       return result;
     }
@@ -2979,6 +3231,10 @@ public:
   ~PosixEvent() override = default;
   void Set() override { handle_.Signal(); }
   void Reset() override { handle_.Reset(); }
+  bool ReadState(bool *out_signaled) override {  // port 1298
+    *out_signaled = handle_.State();
+    return true;
+  }
   void Pulse() override {
     using namespace std::chrono_literals;
     handle_.Signal();

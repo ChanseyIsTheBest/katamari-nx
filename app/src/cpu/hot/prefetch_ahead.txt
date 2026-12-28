@@ -1,15 +1,10 @@
 # Prefetch rules (tools/prefetch_ahead.py), found by tools/prefetch_tune.py on a trace of this game.
-822773A4 list 1500 1508 1738 1632 1676 304f 368f 256f 1788f 208f    # : without it +3.98 % of the cycles
-82265D50 lines 1856 1920 1952 2146    # : without it +1.60 % of the cycles
+82265D50 lines 1840 2146 1904 1952    # port 1524 (see prefetch_ab.txt); before that: without it +1.60 % of the cycles
 827987E4 array 24 40    # : without it +1.54 % of the cycles
-82268BFC lines 3390f 3400f 1936f 1904f    # : without it +0.91 % of the cycles
+82268BFC lines 3390f 3408f 1952f 1904f    # port 1524 (see prefetch_ab.txt); before that: without it +0.91 % of the cycles
 82247424 lines 7070 7088f 5632f 6980f 7020f 6928f    # : without it +0.90 % of the cycles
 82656F44 array 8 0 68    # sub_8265A358 lwz r11,12(r31): without it +0.81 % of the cycles
 8227A298 lines 456 396    # : without it +0.64 % of the cycles
-8227A298 ahead 1840f    # : without it +0.55 % of the cycles
-82277300 ahead 64    # : without it +0.47 % of the cycles
-8227A2E8 ahead 512f    # : without it +0.33 % of the cycles
-82288400 ahead 512f    # : without it +0.32 % of the cycles
 82790F38 array 20 28    # : without it +0.32 % of the cycles
 82268734 lines 780    # : without it +0.17 % of the cycles
 827A5C34 ahead 256    # sub_827A5B00 lwz r10,24(r4): without it +0.14 % of the cycles
@@ -32,7 +27,7 @@
 82659D38 ahead 64    # : without it +0.06 % of the cycles
 827A5B1C ahead -64    # sub_827A5B00 lwz r11,8(r22): without it +0.06 % of the cycles
 82656F4C ahead 128    # : without it +0.06 % of the cycles
-82268738 ahead 384f    # : without it +0.05 % of the cycles
+82268738 ahead 352f    # port 1524 (see prefetch_ab.txt); before that: without it +0.05 % of the cycles
 8276E7FC ahead 256    # : without it +0.05 % of the cycles
 82721EBC ahead -64    # sub_82721E88 lwz r11,96(r23): without it +0.05 % of the cycles
 8277F874 array 8 12    # : without it +0.04 % of the cycles
@@ -44,6 +39,839 @@
 827382F0 ahead 64    # sub_82738260 lwz r27,20(r29): without it +0.03 % of the cycles
 827797F4 array 64 8    # : without it +0.03 % of the cycles
 822746B0 lines 100f 0f 32f    # sub_82274698 lwz r31,1788(r30): without it +0.02 % of the cycles
-827382EC via 4 36 8    # : without it +0.02 % of the cycles
 8271F384 ahead 256    # sub_8271F358 lwz r30,8(r29): without it +0.02 % of the cycles
 827A5B44 ahead 128    # sub_827A5B00 lhz r10,8(r30): without it +0.01 % of the cycles
+827A5C34 trail    # sub_827A5B00 lwz r10,24(r4)
+827A5B44 trail    # sub_827A5B00 lhz r10,8(r30)
+82268718 trail    # sub_822683D0 lbzx r11,r10,r8
+826A1408 trail    # sub_826A13D8 lwarx r10,0,r11
+82277330 trail    # sub_822772C0 lwz r11,1560(r31)
+827A5B1C trail    # sub_827A5B00 lwz r11,8(r22)
+8271F384 trail    # sub_8271F358 lwz r30,8(r29)
+822472A8 trail    # sub_822470D0 lwzx r10,r29,r26
+8279F214 trail    # sub_8279F0B0 lwz r4,0(r31)
+8221F644 trail    # sub_8221F640 lwz r11,92(r3)
+827A5C28 trail    # sub_827A5B00 lwz r4,0(r31)
+82539BBC trail    # sub_82539A88 lfs f13,8(r31)
+824D42F4 trail    # sub_824D42A0 lvlx v0,0,r11
+8278B2F4 trail    # sub_8278B2B8 lwz r10,0(r30)
+8221F834 trail    # sub_8221F640 stvlx v13,0,r11
+8279F1F0 trail    # sub_8279F0B0 lwz r31,16(r11)
+82721EBC trail    # sub_82721E88 lwz r11,96(r23)
+82659D38 trail    # sub_82659D00 lbz r11,12(r3)
+8221F670 trail    # sub_8221F640 lvrx v12,r6,r31
+82746D90 trail    # sub_82746D50 lbz r11,16(r11)
+822203EC trail    # sub_82220388 lwz r11,0(r28)
+8277980C trail    # sub_827797C8 lwz r11,0(r3)
+827A5C04 trail    # sub_827A5B00 lwz r31,16(r11)
+8271C69C trail    # sub_8271C5E8 lwz r11,0(r29)
+8279109C trail    # sub_82791030 lwz r4,0(r11)
+827A5B14 trail    # sub_827A5B00 lwz r22,32(r23)
+82659D18 trail    # sub_82659D00 lwz r11,8(r11)
+827984B8 trail    # sub_82798360 lwz r31,0(r11)
+8279108C trail    # sub_82791030 lwz r10,8(r11)
+82730E50 trail    # sub_82730E20 lwzx r11,r11,r27
+82266178 trail    # sub_82266060 lbz r11,1737(r3)
+827984A0 trail    # sub_82798360 lwz r10,8(r11)
+82266208 trail    # sub_82266060 lbz r11,1737(r3)
+82497E84 trail    # sub_82497E30 lwz r10,0(r30)
+8221066C trail    # sub_82210630 lwz r11,4(r30)
+82497E58 trail    # sub_82497E30 lwz r30,20(r9)
+8271C760 trail    # sub_8271C738 lwz r11,8(r31)
+82497E48 trail    # sub_82497E30 lwz r8,0(r31)
+8265B110 trail    # sub_8265B0F0 lwz r11,0(r29)
+82286444 trail    # sub_82286440 lbz r11,333(r11)
+8271F380 trail    # sub_8271F358 lwz r29,108(r3)
+82229110 trail    # sub_822290E8 lwz r4,0(r10)
+822EA130 trail    # sub_822EA100 lbz r11,424(r31)
+8271AF54 trail    # sub_8271AF48 lwz r28,8(r3)
+822746BC trail    # sub_82274698 lbz r11,149(r31)
+82229108 trail    # sub_822290E8 lwz r10,0(r30)
+8252EB28 trail    # sub_8252E9F8 lwz r11,0(r30)
+827B21B4 trail    # sub_827B2128 lwz r11,8(r11)
+82295FD8 trail    # sub_82295EC8 lwz r3,0(r31)
+8226537C trail    # sub_822652E8 lfs f0,1404(r9)
+824ABFA0 trail    # sub_824ABF90 lhz r9,0(r10)
+8278A888 trail    # sub_8278A7C8 lfs f0,28(r5)
+82276400 trail    # sub_822763B0 lwz r8,132(r9)
+8276E7FC trail    # sub_8276E7C8 lbz r11,92(r11)
+8253005C trail    # sub_82530000 lhz r9,82(r11)
+82265F04 trail    # sub_82265E90 lbz r11,1737(r3)
+825315EC trail    # sub_825315D0 lbz r10,144(r31)
+8253F3B4 trail    # sub_8253EB88 lwz r11,120(r29)
+82672E60 trail    # sub_82672E50 lbz r11,28(r30)
+827815B4 trail    # sub_82781560 lwz r11,8(r3)
+8271AF70 trail    # sub_8271AF48 lwz r29,0(r31)
+82288A90 trail    # sub_822889D8 lwzx r11,r11,r10
+824AC054 trail    # sub_824AC010 lwz r11,0(r3)
+8275A0D0 trail    # sub_8275A098 lfs f11,0(r31)
+8221F7A4 trail    # sub_8221F640 lwz r11,12(r3)
+8279AF1C trail    # sub_8279AE78 lwz r10,24(r30)
+8265B058 trail    # sub_8265B038 lwz r11,0(r29)
+8277F7E0 trail    # sub_8277F678 lwz r11,12(r23)
+827A5D7C trail    # sub_827A5D58 lbz r11,36(r19)
+8279F268 trail    # sub_8279F0B0 lwz r4,0(r31)
+827905B8 trail    # sub_827904D8 lwz r29,8(r3)
+82797770 trail    # sub_827974B0 lwzx r10,r7,r10
+82274BCC trail    # sub_82274BA8 lbz r10,149(r31)
+82732678 trail    # sub_82732600 lwz r10,4(r28)
+82797774 trail    # sub_827974B0 lwz r9,20(r10)
+82534BB4 trail    # sub_82534AB0 lwz r11,24(r11)
+8249C7A4 trail    # sub_8249C780 lbz r9,12(r10)
+8271F524 trail    # sub_8271F470 lwz r11,0(r30)
+82287AC4 trail    # sub_82287A98 lfs f0,28(r31)
+8277F8A0 trail    # sub_8277F678 lwz r11,16(r30)
+827B108C trail    # sub_827B1068 lwz r27,8(r11)
+8270360C trail    # sub_82703578 lbz r11,68(r4)
+82797ECC trail    # sub_827974B0 lbz r10,124(r11)
+827974E4 trail    # sub_827974B0 lwz r31,8(r3)
+8277F878 trail    # sub_8277F678 lwz r11,12(r30)
+82798450 trail    # sub_82798360 lwz r25,12(r11)
+8227494C trail    # sub_82274928 lbz r11,149(r31)
+827797F4 trail    # sub_827797C8 lwz r3,16(r31)
+82798428 trail    # sub_82798360 lwz r11,16(r11)
+8253FC88 trail    # sub_8253FC20 lwz r3,184(r31)
+822663D0 trail    # sub_822663B0 lvx128 v0,r0,r10
+822106C0 trail    # sub_82210630 lwz r11,0(r3)
+82276528 trail    # sub_822764F0 lbz r10,2(r31)
+82274CE0 trail    # sub_82274CA8 lfs f0,0(r29)
+822C72B0 trail    # sub_822C7238 lwzx r9,r10,r30
+82534BB0 trail    # sub_82534AB0 lwz r11,0(r3)
+822215F0 trail    # sub_822215D0 lhz r11,172(r31)
+827B21B0 trail    # sub_827B2128 lwz r11,52(r31)
+827811BC trail    # sub_82781130 lwz r31,24(r11)
+822C730C trail    # sub_822C7238 lfsx f0,r10,r31
+827B1088 trail    # sub_827B1068 lwz r11,24(r28)
+827B1114 trail    # sub_827B1068 lwz r10,8(r11)
+8241EF18 trail    # sub_8241EEB8 lbz r11,27(r31)
+8221F788 trail    # sub_8221F640 lvlx v8,r4,r10
+824ABF90 trail    # sub_824ABF90 lwz r10,4(r3)
+822663C4 trail    # sub_822663B0 lbz r6,1080(r10)
+8226BD9C trail    # sub_8226BCF8 lwz r22,136(r11)
+827A6750 trail    # sub_827A6740 lwz r11,96(r4)
+8279F148 trail    # sub_8279F0B0 lwzx r31,r11,r9
+82280A40 trail    # sub_822809F8 lbz r11,100(r31)
+82790FD4 trail    # sub_82790ED8 lwz r11,0(r3)
+8252EA64 trail    # sub_8252E9F8 lwz r11,36(r28)
+822E9C74 trail    # sub_822E9C58 lfs f0,40(r4)
+82790FC0 trail    # sub_82790ED8 lwz r11,0(r3)
+82790FAC trail    # sub_82790ED8 lwz r11,0(r3)
+82536830 trail    # sub_82536828 lwz r7,16(r3)
+8221F760 trail    # sub_8221F640 lvlx v5,0,r4
+8253EDEC trail    # sub_8253EB88 lbz r11,116(r27)
+82780704 trail    # sub_82780578 lbz r11,168(r31)
+8275BF88 trail    # sub_8275BF88 lfs f0,0(r5)
+8279EB6C trail    # sub_8279EB28 lwz r29,20(r11)
+82288AA8 trail    # sub_822889D8 lfs f12,1408(r31)
+8279EB5C trail    # sub_8279EB28 lwzx r10,r10,r9
+8222417C trail    # sub_82224158 lwz r11,0(r3)
+824C0084 trail    # sub_824BFE50 dcbzl r4,r30
+8253FD60 trail    # sub_8253FC20 lbz r11,56(r31)
+827A6BF4 trail    # sub_827A6B68 lwz r10,20(r28)
+82787674 trail    # sub_82787658 lwz r29,8(r11)
+82798C1C trail    # sub_82798C08 lbz r10,128(r11)
+8222416C trail    # sub_82224158 lbz r11,157(r31)
+8241EF5C trail    # sub_8241EEB8 lwz r11,0(r3)
+82405D14 trail    # sub_82405C40 lfs f13,0(r6)
+8279EA38 trail    # sub_8279E9D8 lwz r11,0(r31)
+8252EB30 trail    # sub_8252E9F8 lwz r11,68(r11)
+82656F18 trail    # sub_82656DF8 lwz r10,8(r11)
+827A6BF8 trail    # sub_827A6B68 lwz r29,8(r11)
+8221F874 trail    # sub_8221F640 stvrx v11,0,r11
+8249CB74 trail    # sub_8249C960 lwz r11,0(r11)
+826D0F5C trail    # sub_826CFE18 lwz r11,0(r9)
+8279EBA4 trail    # sub_8279EB28 lwz r30,20(r11)
+82491B60 trail    # sub_82491B48 lfs f0,0(r5)
+8279E9F0 trail    # sub_8279E9D8 lwz r11,8(r31)
+8279EBB4 trail    # sub_8279EB28 lwz r11,0(r30)
+8277BC90 trail    # sub_8277BC70 lwz r10,576(r31)
+827A40E4 trail    # sub_827A3710 lwz r30,16(r11)
+827904FC trail    # sub_827904D8 lwz r11,8(r27)
+824AA830 trail    # sub_824AA830 lhz r11,4(r3)
+8252EA88 trail    # sub_8252E9F8 lwz r10,0(r11)
+82798398 trail    # sub_82798360 lwz r10,0(r11)
+8226BDE8 trail    # sub_8226BCF8 lfs f0,0(r11)
+824ACF24 trail    # sub_824ACEF8 lwz r4,0(r10)
+8279EA68 trail    # sub_8279E9D8 lwzx r11,r11,r9
+827771BC trail    # sub_827771B8 lwz r10,8(r11)
+8226BDCC trail    # sub_8226BCF8 lwz r11,192(r22)
+82790F98 trail    # sub_82790ED8 lwz r11,0(r3)
+82262024 trail    # sub_82261F88 lbz r9,1482(r11)
+82277360 trail    # sub_822772C0 lwz r30,668(r30)
+8279AFF4 trail    # sub_8279AFA8 lwz r10,24(r4)
+82246CC0 trail    # sub_82246A98 lfs f0,-8(r29)
+8253E304 trail    # sub_8253E240 lwz r9,80(r10)
+82790F84 trail    # sub_82790ED8 lwz r11,0(r3)
+82536118 trail    # sub_82536110 lwz r11,0(r3)
+824ACF1C trail    # sub_824ACEF8 lwz r10,12(r31)
+822800D0 trail    # sub_82280080 lbz r10,40(r10)
+8277F808 trail    # sub_8277F678 lwz r11,16(r23)
+824B9A54 trail    # sub_824B9970 lhz r5,0(r25)
+824AE834 trail    # sub_824AE808 lwz r30,0(r10)
+827B21F0 trail    # sub_827B2128 lwz r11,0(r3)
+82262BE4 trail    # sub_82262BC0 lfs f0,1420(r30)
+82276454 trail    # sub_822763B0 lwz r11,144(r11)
+8279EB54 trail    # sub_8279EB28 lwz r9,68(r11)
+822241F4 trail    # sub_822241D8 lwz r11,0(r3)
+82224004 trail    # sub_82223F58 lwz r11,0(r3)
+82266818 trail    # sub_82266760 lfsx f0,r6,r3
+82221138 trail    # sub_82221138 lhz r11,130(r3)
+824AE564 trail    # sub_824AE530 lwz r11,216(r27)
+827771A0 trail    # sub_827770F0 ld r3,-8(r11)
+82491BD8 trail    # sub_82491B48 lfs f0,60(r5)
+8271C690 trail    # sub_8271C5E8 lwz r29,12(r30)
+8249F3D4 trail    # sub_8249F398 lwz r9,8(r9)
+827A38F4 trail    # sub_827A3710 lwz r11,12(r3)
+822105C4 trail    # sub_822105A8 lwz r11,0(r31)
+82536128 trail    # sub_82536110 lwz r7,36(r3)
+8277BAD0 trail    # sub_8277BA98 lwz r11,160(r31)
+822106C4 trail    # sub_82210630 lwz r11,4(r11)
+824AA878 trail    # sub_824AA830 lhz r9,0(r10)
+8279AFE8 trail    # sub_8279AFA8 lwz r4,0(r31)
+82405CA0 trail    # sub_82405C40 lbzx r31,r11,r9
+8227799C trail    # sub_82277968 lbz r11,19(r30)
+8279ABA0 trail    # sub_8279AB60 ld r8,0(r9)
+82287ADC trail    # sub_82287A98 lbz r11,11(r31)
+82492C6C trail    # sub_82492B98 lwz r26,0(r29)
+82536998 trail    # sub_82536990 lwz r7,24(r3)
+82287C64 trail    # sub_82287C28 lfs f13,28(r31)
+8253593C trail    # sub_82535930 lwz r8,12(r3)
+825388C8 trail    # sub_82538818 lwz r11,4(r11)
+8253FE1C trail    # sub_8253FC20 lbz r11,292(r31)
+8253FC4C trail    # sub_8253FC20 lwz r11,4(r24)
+824B95C8 trail    # sub_824B9570 lfs f0,48(r4)
+8241EF60 trail    # sub_8241EEB8 lwz r11,8(r11)
+8279AB98 trail    # sub_8279AB60 lwz r9,16(r11)
+82246CEC trail    # sub_82246A98 lfs f0,28(r29)
+8279AFC4 trail    # sub_8279AFA8 lwz r31,16(r11)
+822AA448 trail    # sub_822AA3E8 lwz r11,12(r11)
+827811B8 trail    # sub_82781130 lwz r11,12(r3)
+82530028 trail    # sub_82530000 lwz r10,36(r11)
+82284334 trail    # sub_82284300 lfs f0,160(r31)
+827A40E8 trail    # sub_827A3710 lwz r11,12(r30)
+82538688 trail    # sub_82538628 lbz r11,188(r30)
+827382FC trail    # sub_82738260 lwz r31,12(r29)
+822471D8 trail    # sub_822470D0 lhz r11,1568(r31)
+82537BE4 trail    # sub_82536F90 lfsx f9,r19,r30
+82537DEC trail    # sub_82536F90 lfsx f13,r18,r28
+8264EDF4 trail    # sub_8264ED48 lwz r11,0(r28)
+82738320 trail    # sub_82738260 lwz r3,48(r29)
+8278B2D0 trail    # sub_8278B2B8 lwz r30,12(r27)
+825362C8 trail    # sub_825361E0 lfsx f12,r30,r11
+82536250 trail    # sub_825361E0 lfsx f12,r7,r11
+824D42FC trail    # sub_824D42A0 lvlx v11,r11,r5
+82738310 trail    # sub_82738260 lwz r11,8(r23)
+82536684 trail    # sub_82536548 lfsx f12,r30,r9
+8253678C trail    # sub_825366B8 lfsx f12,r7,r9
+8252ECD0 trail    # sub_8252EC98 lwz r3,24(r11)
+827228E4 trail    # sub_827228D0 lwz r11,12(r31)
+825414AC trail    # sub_825410A0 lbz r10,117(r11)
+82541240 trail    # sub_825410A0 lbz r11,172(r26)
+8253EDC8 trail    # sub_8253EB88 lwz r11,0(r27)
+8221F4B4 trail    # sub_8221F498 lwz r11,96(r31)
+825366C0 trail    # sub_825366B8 lwz r7,16(r3)
+82535FE4 trail    # sub_82535FE0 lfs f9,20(r3)
+82532C68 trail    # sub_82532C50 lwz r9,0(r10)
+824C0144 trail    # sub_824BFE50 lvx128 v13,r0,r31
+8252E490 trail    # sub_8252E420 lwz r11,0(r28)
+82746650 trail    # sub_82746568 lfs f0,0(r10)
+82538534 trail    # sub_82536F90 lvx128 v13,r0,r11
+82534190 trail    # sub_82534150 lwz r11,0(r10)
+824BABC0 trail    # sub_824BAAE0 lfs f0,128(r4)
+824BAB58 trail    # sub_824BAAE0 lfs f0,64(r4)
+82532DD4 trail    # sub_82532D98 lwz r7,16(r31)
+8253165C trail    # sub_825315D0 lwz r11,44(r11)
+8264D4E4 trail    # sub_8264D4A0 lwz r11,112(r11)
+82547638 trail    # sub_82547500 lvlx v12,0,r9
+8271F328 trail    # sub_8271F2D8 lbz r11,44(r3)
+82682FF4 trail    # sub_82682F68 lwz r11,0(r3)
+8271F41C trail    # sub_8271F358 lbz r7,7(r11)
+826981E0 trail    # sub_826981A8 lwz r11,80(r11)
+824C8F84 trail    # sub_824C8F40 lvx v2,r6,r4
+822647C0 trail    # sub_822646E0 lhz r6,1456(r9)
+824BAC20 trail    # sub_824BAAE0 lfs f0,176(r4)
+82670888 trail    # sub_82670808 lwz r11,4(r11)
+824B983C trail    # sub_824B97F0 lwz r11,0(r27)
+8279EB68 trail    # sub_8279EB28 lwzx r11,r10,r11
+82738674 trail    # sub_82738260 lwz r11,16(r11)
+824B6E70 trail    # sub_824B6D48 lfs f0,48(r31)
+8278A800 trail    # sub_8278A7C8 lwz r11,0(r3)
+826D1498 trail    # sub_826CFE18 lwz r10,0(r11)
+8226BCDC trail    # sub_8226BAC0 lwz r31,1588(r31)
+8222958C trail    # sub_82229570 lwz r30,0(r11)
+82537368 trail    # sub_82536F90 lwz r11,80(r1)
+82538938 trail    # sub_82538818 ld r7,88(r1)
+82492C50 trail    # sub_82492B98 lwz r11,0(r30)
+82280154 trail    # sub_82280138 lbz r11,28(r31)
+82656E44 trail    # sub_82656DF8 lwz r9,32(r31)
+8221C400 trail    # sub_8221BF20 lvx128 v31,r0,r9
+8221C5D8 trail    # sub_8221BF20 lvx128 v8,r9,r6
+824C8FA8 trail    # sub_824C8F40 lvx v7,r7,r11
+
+# T14 (the redesign table, 2026-12-17/18; tools/prefetch_ahead.py kind `run`, rex/runahead.h): the run-ahead helper's rules, an array
+# element loaded by an induction variable, its entries 2 + 12 (memory_runahead_skip_add) and on ahead read as guest pointers and the
+# lines at the offsets behind them asked for into the L2 by a helper thread on core 3. Only in a build with CMake RENUT_RUNAHEAD (OFF):
+# without it these lines make no code. 39 of agent G's 64: the 25 whose entries were pointers in under 10 % of their peeks on the
+# console (55 % of the peeks for 0.4 % of the lines) left out; the helper drops such a rule by itself too (memory_runahead_auto_drop).
+# Console (A/B 660 with the posts, 2026-12-18): main thread -2.61 %; the helper 3.4 % of core 3.
+822279A8 run 4 8 2 1 24
+82239CD0 run 4 8 2 1 16 764
+82262018 run 4 8 2 1 1490
+822623D8 run 4 8 2 1 1584
+8226263C run 4 8 2 1 1436
+82262644 run 4 8 2 1 1436
+822627A0 run 4 8 2 1 1468
+82265374 run 4 8 2 1 1420
+82265F20 run 4 8 2 1 1560 1753
+822660BC run 4 8 2 1 1560 1753
+82266194 run 4 8 2 1 1560 1753
+82266224 run 4 8 2 1 1560 1753
+8226BF3C run 16 8 2 1 16
+8226BF98 run 16 8 2 1 16
+8226BFEC run 16 8 2 1 16
+8226C040 run 16 8 2 1 16
+822E9D2C run 4 8 2 1 132 437
+822E9D30 run 4 8 2 1 132 437
+822EAA34 run 4 8 2 1 136 172 437
+822EAAE4 run 4 8 2 1 136 172 437
+824216F8 run 4 8 2 1 16
+8249F3D0 run 4 8 2 1 24
+8249FA8C run 4 8 2 1 20
+824AE020 run 4 8 2 1 24
+824AE228 run 4 8 2 1 16
+824AE8B0 run 4 8 2 1 16
+82659E34 run 4 8 2 1 16
+826CAAE4 run 4 8 2 1 12
+8271D4F8 run 4 8 2 1 28
+8271F370 run 4 8 2 1 36
+82746D78 run 4 8 2 1 16
+82779588 run 4 8 2 1 24
+8277C070 run 4 8 2 1 16
+8277F6F0 run 4 8 2 1 28
+8277F70C run 4 8 2 1 24
+8278676C run 4 8 2 1 24
+82786890 run 4 8 2 1 24
+82786A5C run 4 8 2 1 24
+82786A70 run 4 8 2 1 24 60
+# Port 1284 (2026-12-27): 64 rules more for the main thread, mined by replaying three recorded scenes with the rules above in place
+# (known shapes only: lines, ahead, list, via, path). Console, in-run A/B 637 in the hub, 45 pairs of 4 s: main thread -0.103 +- 0.005 ms a
+# frame (-2.05 %), lower in every pair; the model had said -1.9 to -2.1 %.
+82210AA4 ahead 58    # sub_82210AA0: lwz r4,12(r4)
+82210B54 ahead 56    # sub_82210B48: lbz r5,12(r11)
+822125E4 lines -536 2404f    # sub_822125D0: lwz r10,4(r11)
+82212624 ahead 1020    # sub_822125D0: lwz r6,8(r11)
+822203C8 lines 0    # sub_82220388: lwz r28,40(r29)
+82223FFC lines 920    # sub_82223F58: lwz r3,148(r31)
+8222422C list 104 3004    # sub_822241D8: lwz r4,140(r31)
+82229108 ahead 1968    # sub_822290E8: lwz r10,0(r30)
+82247224 ahead 16568f    # sub_822470D0: lwz r11,1560(r31)
+82247424 lines 3300f    # sub_822470D0: lwz r31,1500(r31)
+822663C4 ahead 1851    # sub_822663B0: lbz r6,1080(r10)
+82266534 ahead 1564 1775    # sub_82266528: lwz r11,1540(r3)
+82266818 ahead 1732    # sub_82266760: lfsx f0,r6,r3
+822746B0 via -288 1788 149    # sub_82274698: lwz r31,1788(r30)
+82274940 lines 64    # sub_82274928: lwz r31,1788(r3)
+82274BCC ahead -85    # sub_82274BA8: lbz r10,149(r31)
+82276400 lines 2    # sub_822763B0: lwz r8,132(r9)
+82276454 ahead 688    # sub_822763B0: lwz r11,144(r11)
+82277360 lines 48 668    # sub_822772C0: lwz r30,668(r30)
+822EA13C ahead 428    # sub_822EA100: lhz r11,148(r31)
+82405C84 ahead -162    # sub_82405C40: lhz r9,1550(r30)
+82405CA0 ahead -60    # sub_82405C40: lbzx r31,r11,r9
+82491B60 ahead 80    # sub_82491B48: lfs f0,0(r5)
+82493DF8 list 20 16    # sub_82493C20: lwz r29,4(r11)
+82493E64 lines 64 112    # sub_82493C20: lwz r3,4(r25)
+82497E48 ahead 1040    # sub_82497E30: lwz r8,0(r31)
+824ABF9C list 4 140    # sub_824ABF90: lwz r10,0(r4)
+824AE8B0 list 204 12    # sub_824AE808: lwz r3,0(r30)
+8265756C ahead -312    # sub_82657528: lfs f11,24(r28)
+82658410 array -20 4    # sub_826583E8: lwz r5,36(r31)
+82658410 via -16 8 0    # sub_826583E8: lwz r5,36(r31)
+82658418 list 20 16    # sub_826583E8: lwz r4,12(r31)
+8265B18C lines 548    # sub_8265B0F0: lwz r4,48(r31)
+82661E00 ahead -824    # sub_82661DC8: lwz r3,12(r30)
+826CE7B8 ahead 128    # sub_826CE6B8: lwz r9,0(r31)
+8271C668 ahead 4056    # sub_8271C5E8: lwz r10,20(r31)
+8273008C array -44 0    # sub_8272FDD0: lwz r11,56(r3)
+82746650 ahead 112    # sub_82746568: lfs f0,0(r10)
+82779860 array -104 0    # sub_827797C8: lwz r11,56(r31)
+8277B42C ahead 844    # sub_8277B408: lwz r11,0(r3)
+8277BAD0 lines 92    # sub_8277BA98: lwz r11,160(r31)
+8277F6F0 lines 12    # sub_8277F678: lwzx r23,r11,r22
+827875C0 ahead 68    # sub_82787480: lwz r11,12(r29)
+82787670 ahead 2288    # sub_82787658: lwz r11,36(r30)
+827876C8 lines 672    # sub_82787658: lwz r11,36(r30)
+827876D0 lines 1192    # sub_82787658: lwz r11,40(r30)
+82790548 lines 120    # sub_827904D8: lwz r11,28(r22)
+82790548 list -8 0    # sub_827904D8: lwz r11,28(r22)
+8279054C ahead 268    # sub_827904D8: lwz r10,8(r11)
+82790630 list 16 0    # sub_827904D8: lwz r10,16(r30)
+82790630 list 8 0    # sub_827904D8: lwz r10,16(r30)
+82797770 lines 124    # sub_827974B0: lwzx r10,r7,r10
+82797840 lines 64    # sub_827974B0: lwz r10,16(r10)
+82798450 array 4 0    # sub_82798360: lwz r25,12(r11)
+827984B8 ahead 64    # sub_82798360: lwz r31,0(r11)
+8279880C lines 184    # sub_827987A8: lwz r11,28(r31)
+8279AF1C ahead 280    # sub_8279AE78: lwz r10,24(r30)
+8279EB60 lines 2160    # sub_8279EB28: lwz r11,16(r11)
+8279F0C4 ahead -68    # sub_8279F0B0: lwz r11,100(r29)
+8279F148 lines 12    # sub_8279F0B0: lwzx r31,r11,r9
+827A6750 via -68 16 0    # sub_827A6740: lwz r11,96(r4)
+827A6BE4 lines 64    # sub_827A6B68: lwz r27,-4(r11)
+827B20B8 list 20 8    # sub_827B2098: lwz r3,44(r30)
+827B21B0 via -8 12 12    # sub_827B2128: lwz r11,52(r31)
+# Port 1511 (2026-12-27): the walk over the 1,840-byte objects and the 328-byte entries each of them points to, told to the run-ahead helper (rex/runahead.h; mode 0, whole objects
+# stepped over, no pointer read): 98 % of the list's steps and of the entries' are these. The asks above at the same loads stay: the helper is not always there in time.
+822773A4 run 1840 128 48 0 8 68 132 176 238    # sub_822772C0: lwz r31,1500(r31), the next object: its lines at 1508, 1568, 1632, 1676, 1738
+8227A29C run 328 128 48 0 0 -64    # sub_8227A280: lbz r11,128(r11), the entry's lines at 128 and 64
+# tools/stall_loads.py: C74_AB, 147672 frames on the console
+82317FA8 array 8 12 48    # sub_82317F48 lwz r11,0(r11): 346 samples, 117 us a frame at loads of what it asks for
+8231810C path3 0 0 8 16 48    # sub_82317F48 lwz r28,0(r28): 237 samples, 78 us a frame at loads of what it asks for
+823172D4 via 0 8 0 72 92    # sub_82317068 lwz r25,0(r25): 69 samples, 25 us a frame at loads of what it asks for
+82352ECC array 64 0f    # sub_82352EA8 lwz r3,0(r31): 328 samples, 108 us a frame at loads of what it asks for
+827455D0 array 4 8    # sub_82745520 lwz r22,0(r16): 10 samples, 3 us a frame at loads of what it asks for (sub_82746B70)
+823429E4 array 64 0f 292f    # sub_823429C0 lwz r3,0(r31): 11 samples, 4 us a frame at loads of what it asks for (sub_82343340)
+822ED388 array 108 12f 92f    # sub_822ED178 lwz r11,24(r31): 15 samples, 5 us a frame at loads of what it asks for (sub_82220AB8)
+8230E6A8 array 48 48f    # sub_8230E678 lwz r11,0(r31): 10 samples, 3 us a frame at loads of what it asks for
+822EB638 ahead 856    # sub_822EB5E8 lbz r11,422(r30): 11 samples, 4 us a frame at loads of what it asks for
+# Port 1556 (2026-12-27): the sound thread, which every search before had left out as a thread that hardly waits (its reverb's delay lines, 16 of the 32). Found by
+# tools/prefetch_tune.py with --threads 1 on one recording, all threads in the replay. On another one, not searched: the thread -8.8 % in the search's model,
+# -5.1 % in the one fitted to the console, main and drawing thread unchanged (-0.15 and +0.07 %).
+825369F8 ahead 64    # sub_82536990 lfsx f13,r29,r31: without it +0.29 % of the cycles
+825364F8 ahead 64f    # sub_82536478 lfsx f9,r28,r10: without it +0.28 % of the cycles
+82536190 ahead 64f    # sub_82536110 lfsx f9,r28,r10: without it +0.27 % of the cycles
+82536500 ahead 64f    # sub_82536478 lfsx f8,r27,r10: without it +0.26 % of the cycles
+82537D58 ahead 64f    # sub_82536F90 lfsx f13,r19,r11: without it +0.16 % of the cycles
+82537F50 ahead 64    # sub_82536F90 lfsx f9,r19,r10: without it +0.16 % of the cycles
+82537FF0 ahead 64f    # sub_82536F90 lfsx f12,r18,r25: without it +0.16 % of the cycles
+8253822C ahead 64    # sub_82536F90 lfsx f12,r16,r19: without it +0.16 % of the cycles
+825382EC ahead 64f    # sub_82536F90 lfsx f0,r16,r19: without it +0.16 % of the cycles
+82538094 ahead 64f    # sub_82536F90 lfsx f13,r18,r24: without it +0.16 % of the cycles
+8253804C ahead 64f    # sub_82536F90 lfsx f12,r19,r26: without it +0.16 % of the cycles
+825365E4 ahead 64    # sub_82536548 lfsx f12,r6,r9: without it +0.15 % of the cycles
+82537F54 ahead 64    # sub_82536F90 lfsx f8,r18,r10: without it +0.14 % of the cycles
+8253678C ahead 64    # sub_825366B8 lfsx f12,r7,r9: without it +0.13 % of the cycles
+8253816C ahead 64    # sub_82536F90 lfsx f8,r18,r9: without it +0.11 % of the cycles
+82537BE4 ahead 64f    # sub_82536F90 lfsx f9,r19,r30: without it +0.10 % of the cycles
+82536F28 ahead 64f    # sub_82536A38 lfsx f11,r29,r9: without it +0.10 % of the cycles
+825380FC ahead 64    # sub_82536F90 lfsx f13,r18,r23: without it +0.09 % of the cycles
+82536934 ahead 128f    # sub_82536828 lfsx f12,r28,r9: without it +0.09 % of the cycles
+82537DEC ahead 64f    # sub_82536F90 lfsx f13,r18,r28: without it +0.07 % of the cycles
+82539BBC ahead 64    # sub_82539A88 lfs f13,8(r31): without it +0.07 % of the cycles
+825362C8 ahead 64    # sub_825361E0 lfsx f12,r30,r11: without it +0.06 % of the cycles
+82537C44 ahead 64    # sub_82536F90 lfsx f8,r18,r29: without it +0.05 % of the cycles
+8253FE80 lines 2 66f    # sub_8253FC20 lwz r10,80(r1): without it +0.04 % of the cycles
+825384E8 lines 60 132f 188f 260f 320f 388f    # sub_82536F90 lwz r4,212(r1): without it +0.03 % of the cycles
+82532C78 lines 96f 672f 736f 784f 864f 912f 960f 1024f    # sub_82532C50 lwz r11,28(r11): without it +0.03 % of the cycles
+82537E44 ahead 64f    # sub_82536F90 lfsx f13,r18,r27: without it +0.03 % of the cycles
+825366F8 ahead 64    # sub_825366B8 lfs f10,0(r4): without it +0.03 % of the cycles
+8253828C ahead 64f    # sub_82536F90 lfsx f0,r16,r19: without it +0.03 % of the cycles
+8252EB28 ahead 192f    # sub_8252E9F8 lwz r11,0(r30): without it +0.02 % of the cycles
+82534BA4 lines 8 300 184 56    # sub_82534AB0 lwz r3,0(r4): without it +0.02 % of the cycles
+82535F90 ahead 64    # sub_82535930 lfsx f11,r31,r6: without it +0.01 % of the cycles
+82210ADC trail    # sub_82210AB8 lwzx r3,r30,r31: hub: 0 % of its visits wait; level: 18 % of its visits wait
+82211DB4 trail    # sub_82211D80 lwz r11,0(r11): hub: 0 % of its visits wait; level: 12 % of its visits wait
+82212DC0 trail    # sub_82212DB0 lwz r10,4(r11): hub: 17 % of its visits wait; level: 18 % of its visits wait
+82213CB0 trail    # sub_82213A90 lwz r10,0(r29): hub: 62 % of its visits wait; level: 67 % of its visits wait
+82218700 trail    # sub_822186D0 lwz r10,0(r11): hub: 21 % of its visits wait; level: 42 % of its visits wait
+82218718 trail    # sub_822186D0 lwz r11,0(r3): hub: 25 % of its visits wait; level: 41 % of its visits wait
+82219A9C trail    # sub_82219A50 lwzx r0,r12,r0: hub: 18 % of its visits wait; level: 2 % of its visits wait
+82219F60 trail    # sub_82219F40 lhz r11,678(r31): hub: 38 % of its visits wait; level: 0 % of its visits wait
+8221A6FC trail    # sub_8221A6A0 lwzx r0,r12,r0: hub: 15 % of its visits wait; level: 30 % of its visits wait
+8221C1B4 trail    # sub_8221BF20 lvx128 v9,r9,r29: hub: 23 % of its visits wait; level: 1 % of its visits wait
+8221F698 trail    # sub_8221F640 lvlx v11,r11,r8: hub: 28 % of its visits wait; level: 26 % of its visits wait
+82220574 trail    # sub_822204E8 lwz r11,0(r3): hub: 46 % of its visits wait
+822205AC trail    # sub_822204E8 lwz r11,0(r3): hub: 12 % of its visits wait
+822205E4 trail    # sub_822204E8 lwz r11,8(r28): hub: 40 % of its visits wait
+82220600 trail    # sub_822204E8 lwzx r3,r31,r11: hub: 48 % of its visits wait
+82220AF4 trail    # sub_82220AE0 lwz r11,12(r31): hub: 48 % of its visits wait; level: 4 % of its visits wait
+82221CCC trail    # sub_82221CB0 lwz r11,36(r29): hub: 21 % of its visits wait; level: 0 % of its visits wait
+82221D2C trail    # sub_82221CB0 lwz r11,0(r3): hub: 19 % of its visits wait; level: 6 % of its visits wait
+82221D5C trail    # sub_82221CB0 lwz r11,100(r11): hub: 12 % of its visits wait; level: 13 % of its visits wait
+82223D1C trail    # sub_82223D08 lwz r11,4(r31): hub: 47 % of its visits wait
+82223D78 trail    # sub_82223D08 lfs f13,36(r31): hub: 33 % of its visits wait
+82223DE4 trail    # sub_82223D08 lwz r11,0(r3): hub: 56 % of its visits wait
+82224180 trail    # sub_82224158 lwz r11,116(r11): hub: 12 % of its visits wait; level: 12 % of its visits wait
+822241F0 trail    # sub_822241D8 lwz r3,144(r31): hub: 3 % of its visits wait; level: 16 % of its visits wait
+822241F8 trail    # sub_822241D8 lwz r11,136(r11): hub: 11 % of its visits wait; level: 20 % of its visits wait
+8222421C trail    # sub_822241D8 lwz r11,100(r11): hub: 0 % of its visits wait; level: 10 % of its visits wait
+82224DD0 trail    # sub_82224DD0 lwz r11,20(r3): hub: 16 % of its visits wait; level: 23 % of its visits wait
+82224DE4 trail    # sub_82224DD0 lwz r11,16(r11): hub: 40 % of its visits wait; level: 34 % of its visits wait
+82228334 trail    # sub_82228300 lwz r3,48(r4): hub: 11 % of its visits wait; level: 17 % of its visits wait
+822292C0 trail    # sub_822292B8 lfs f13,16(r11): hub: 81 % of its visits wait; level: 8 % of its visits wait
+8222C3D0 trail    # sub_8222C390 lwz r10,0(r30): hub: 65 % of its visits wait; level: 91 % of its visits wait
+8222C3D8 trail    # sub_8222C390 lwz r4,0(r10): hub: 80 % of its visits wait; level: 91 % of its visits wait
+82231D68 trail    # sub_82231D48 lwz r31,-19096(r10): hub: 75 % of its visits wait; level: 50 % of its visits wait
+82231DC4 trail    # sub_82231D48 lwz r11,0(r11): hub: 85 % of its visits wait; level: 17 % of its visits wait
+822381C8 trail    # sub_82238190 lhzx r11,r10,r11: hub: 16 % of its visits wait
+8223861C trail    # sub_82238618 ld r10,0(r3): hub: 71 % of its visits wait; level: 75 % of its visits wait
+82239CEC trail    # sub_82239CB0 lwz r11,16(r11): level: 88 % of its visits wait
+8225F0E8 trail    # sub_8225EF78 lfs f0,-28(r11): level: 10 % of its visits wait
+822647A0 trail    # sub_822646E0 lwz r10,1560(r9): level: 14 % of its visits wait
+822660A0 trail    # sub_82266060 lbz r11,1737(r3): level: 70 % of its visits wait
+822663D8 trail    # sub_822663B0 lvx128 v13,r10,r7: level: 18 % of its visits wait
+822663E4 trail    # sub_822663B0 lvx128 v11,r10,r9: level: 15 % of its visits wait
+82267674 trail    # sub_82267658 lbz r11,1720(r30): level: 17 % of its visits wait
+82267678 trail    # sub_82267658 lfs f31,1572(r30): level: 12 % of its visits wait
+82267698 trail    # sub_82267658 lbz r11,1750(r30): level: 12 % of its visits wait
+8226BB08 trail    # sub_8226BAC0 lwz r11,1560(r31): level: 63 % of its visits wait
+8226BB20 trail    # sub_8226BAC0 lfs f0,496(r31): level: 18 % of its visits wait
+8226BD88 trail    # sub_8226BCF8 lwz r11,1560(r24): level: 18 % of its visits wait
+8226C790 trail    # sub_8226C6C8 lwz r11,1488(r31): hub: 35 % of its visits wait; level: 67 % of its visits wait
+8226C79C trail    # sub_8226C6C8 lwz r3,96(r11): hub: 23 % of its visits wait; level: 0 % of its visits wait
+82274778 trail    # sub_82274698 lfs f13,116(r31): level: 34 % of its visits wait
+8227484C trail    # sub_82274828 lbz r11,149(r31): level: 86 % of its visits wait
+82274960 trail    # sub_82274928 lfs f13,116(r31): level: 18 % of its visits wait
+82274BE0 trail    # sub_82274BA8 lfs f13,136(r31): level: 18 % of its visits wait
+82274CEC trail    # sub_82274CA8 lbz r11,149(r31): level: 11 % of its visits wait
+82275268 trail    # sub_82275268 lbz r11,1736(r3): hub: 56 % of its visits wait; level: 0 % of its visits wait
+822763E0 trail    # sub_822763B0 lwz r10,136(r10): level: 11 % of its visits wait
+82276414 trail    # sub_822763B0 lbz r8,675(r31): level: 21 % of its visits wait
+82276460 trail    # sub_822763B0 lbz r11,676(r31): level: 43 % of its visits wait
+822764C8 trail    # sub_822763B0 lbz r11,674(r31): level: 14 % of its visits wait
+822779FC trail    # sub_82277968 lfs f0,1328(r31): level: 41 % of its visits wait
+8228016C trail    # sub_82280138 lwz r11,12(r31): level: 27 % of its visits wait
+82280A58 trail    # sub_822809F8 lfs f13,88(r31): level: 18 % of its visits wait
+82280D24 trail    # sub_82280D08 lbz r11,72(r30): level: 76 % of its visits wait
+82280EAC trail    # sub_82280D08 lfs f0,12(r30): level: 51 % of its visits wait
+82283014 trail    # sub_82282FE8 lfs f0,160(r31): level: 54 % of its visits wait
+822830D0 trail    # sub_82282FE8 lbz r11,30(r11): level: 11 % of its visits wait
+8228434C trail    # sub_82284300 lfs f0,0(r30): level: 74 % of its visits wait
+82285E28 trail    # sub_82285DF8 lfs f0,0(r8): level: 59 % of its visits wait
+82285EA4 trail    # sub_82285DF8 lbz r10,30(r11): level: 15 % of its visits wait
+82286828 trail    # sub_822867E0 lfs f0,0(r11): level: 16 % of its visits wait
+8228752C trail    # sub_822874D8 lwz r29,32(r11): level: 29 % of its visits wait
+822879C4 trail    # sub_82287998 lfs f13,116(r31): level: 37 % of its visits wait
+82287BF0 trail    # sub_82287A98 lfs f1,80(r31): level: 29 % of its visits wait
+8228D31C trail    # sub_8228D310 lbz r11,2013(r3): level: 59 % of its visits wait
+8228D3A4 trail    # sub_8228D390 lbz r9,2011(r31): hub: 69 % of its visits wait; level: 38 % of its visits wait
+8228D4E8 trail    # sub_8228D470 lwz r11,1824(r31): hub: 75 % of its visits wait; level: 38 % of its visits wait
+82291900 trail    # sub_82291888 lfs f0,0(r31): level: 38 % of its visits wait
+822936A0 trail    # sub_82293658 lbz r11,0(r28): level: 56 % of its visits wait
+82295E74 trail    # sub_82295D50 lwzx r5,r11,r31: hub: 17 % of its visits wait; level: 43 % of its visits wait
+8229826C trail    # sub_82298248 lhz r3,0(r31): hub: 0 % of its visits wait; level: 62 % of its visits wait
+822986A0 trail    # sub_82298680 lwzx r0,r12,r0: hub: 21 % of its visits wait; level: 50 % of its visits wait
+8229C214 trail    # sub_8229C200 lwz r4,16(r11): hub: 6 % of its visits wait; level: 19 % of its visits wait
+822AA408 trail    # sub_822AA3E8 lwz r11,60(r30): level: 18 % of its visits wait
+822AA5FC trail    # sub_822AA5C8 lbzx r10,r26,r27: level: 38 % of its visits wait
+822AB428 trail    # sub_822AB390 lwzx r11,r11,r30: level: 88 % of its visits wait
+822AB42C trail    # sub_822AB390 lwz r7,60(r11): level: 96 % of its visits wait
+822AB544 trail    # sub_822AB390 lwzx r11,r11,r30: level: 71 % of its visits wait
+822AB54C trail    # sub_822AB390 lwz r7,60(r11): level: 96 % of its visits wait
+822CB2E8 trail    # sub_822CB2C8 lwz r9,236(r31): hub: 48 % of its visits wait; level: 69 % of its visits wait
+822CB5EC trail    # sub_822CB598 lwz r11,236(r31): hub: 52 % of its visits wait
+822CB888 trail    # sub_822CB808 lwz r11,0(r11): hub: 90 % of its visits wait; level: 92 % of its visits wait
+822CB95C trail    # sub_822CB900 lfs f0,12(r11): hub: 19 % of its visits wait; level: 19 % of its visits wait
+822E1CF0 trail    # sub_822E1C88 lbz r11,104(r29): level: 42 % of its visits wait
+822E6050 trail    # sub_822E5FF8 lfs f13,168(r3): level: 19 % of its visits wait
+822E66C8 trail    # sub_822E66A0 lbz r9,89(r31): level: 61 % of its visits wait
+822E6858 trail    # sub_822E66A0 lfs f13,0(r30): level: 24 % of its visits wait
+822E939C trail    # sub_822E9378 lwz r10,96(r10): hub: 16 % of its visits wait
+822E93A0 trail    # sub_822E9378 lwz r10,4(r10): hub: 77 % of its visits wait
+822E99E8 trail    # sub_822E99E0 lhz r10,4(r11): level: 11 % of its visits wait
+822EA148 trail    # sub_822EA100 lwz r11,116(r31): level: 28 % of its visits wait
+822EA240 trail    # sub_822EA1E8 lhz r10,148(r30): level: 76 % of its visits wait
+822EB750 trail    # sub_822EB738 lbz r11,12(r3): hub: 90 % of its visits wait
+822EBFB4 trail    # sub_822EBF70 lbz r10,164(r3): level: 15 % of its visits wait
+822FCD20 trail    # sub_822FCCF0 lbz r4,213(r30): hub: 43 % of its visits wait; level: 0 % of its visits wait
+822FCD48 trail    # sub_822FCCF0 lbz r11,68(r29): hub: 36 % of its visits wait; level: 33 % of its visits wait
+823068B0 trail    # sub_82306880 lwz r9,-7016(r11): hub: 23 % of its visits wait
+8230DD24 trail    # sub_8230DAE8 lbz r11,14731(r11): hub: 31 % of its visits wait
+8230E688 trail    # sub_8230E678 lbz r10,108(r3): hub: 55 % of its visits wait
+8230E6B0 trail    # sub_8230E678 lwz r11,48(r11): hub: 52 % of its visits wait
+823127B0 trail    # sub_823127A8 lwz r11,0(r3): hub: 68 % of its visits wait
+823127B4 trail    # sub_823127A8 lwz r11,4(r11): hub: 48 % of its visits wait
+82312884 trail    # sub_82312870 lwz r11,512(r31): hub: 14 % of its visits wait
+82312A8C trail    # sub_82312A20 lwz r11,0(r30): hub: 21 % of its visits wait
+82312DAC trail    # sub_82312D90 lwz r11,36(r31): hub: 11 % of its visits wait
+823131C0 trail    # sub_823131B0 lwz r11,0(r3): hub: 27 % of its visits wait
+823171F8 trail    # sub_82317068 lbz r11,104(r29): hub: 11 % of its visits wait
+8231738C trail    # sub_82317308 lwz r9,24(r10): hub: 16 % of its visits wait
+8231A0AC trail    # sub_8231A030 lbz r11,336(r11): hub: 14 % of its visits wait
+8231B318 trail    # sub_8231B250 lwz r11,0(r3): hub: 43 % of its visits wait
+8231B31C trail    # sub_8231B250 lwz r11,8(r11): hub: 32 % of its visits wait
+8231B3C0 trail    # sub_8231B250 lwz r11,8(r11): hub: 95 % of its visits wait
+8231CD28 trail    # sub_8231CCF0 lwz r30,0(r30): hub: 11 % of its visits wait
+8231D348 trail    # sub_8231D1C0 lwz r3,0(r30): hub: 75 % of its visits wait
+8231EEAC trail    # sub_8231EE90 lwz r11,36(r31): hub: 16 % of its visits wait
+8231F1D4 trail    # sub_8231F188 lbz r11,256(r11): hub: 40 % of its visits wait
+823204F4 trail    # sub_82320460 lbz r11,4(r29): hub: 25 % of its visits wait
+82320630 trail    # sub_82320600 lwz r10,20(r10): hub: 70 % of its visits wait
+82320C5C trail    # sub_82320A08 lwz r11,24(r11): hub: 25 % of its visits wait
+823227F4 trail    # sub_823227D8 lwz r11,0(r31): hub: 67 % of its visits wait
+82322CEC trail    # sub_82322CD0 lwz r10,48(r30): hub: 38 % of its visits wait
+82323030 trail    # sub_82323010 lfs f0,0(r29): hub: 66 % of its visits wait
+8232357C trail    # sub_82323508 lwz r11,164(r11): hub: 28 % of its visits wait
+8233553C trail    # sub_823354E0 lwz r11,0(r3): hub: 38 % of its visits wait
+82335540 trail    # sub_823354E0 lwz r11,44(r11): hub: 85 % of its visits wait
+82335704 trail    # sub_823354E0 lwz r11,92(r11): hub: 40 % of its visits wait
+82335C10 trail    # sub_82335BD8 lwz r11,0(r3): hub: 75 % of its visits wait
+823382BC trail    # sub_82338248 lfs f12,0(r11): hub: 70 % of its visits wait
+823387E0 trail    # sub_82338788 lwz r11,0(r3): hub: 90 % of its visits wait
+823387E4 trail    # sub_82338788 lwz r11,4(r11): hub: 90 % of its visits wait
+8233B778 trail    # sub_8233B748 lwzx r0,r12,r0: hub: 90 % of its visits wait
+8233DC70 trail    # sub_8233DC50 lwz r11,4(r30): hub: 59 % of its visits wait
+82340E9C trail    # sub_82340E88 lwz r31,276(r3): hub: 36 % of its visits wait
+82340EB0 trail    # sub_82340E88 lwz r11,0(r31): hub: 81 % of its visits wait
+82340F08 trail    # sub_82340EF0 lbz r11,292(r30): hub: 15 % of its visits wait
+82340F80 trail    # sub_82340EF0 lwz r3,0(r31): hub: 24 % of its visits wait
+82342234 trail    # sub_82342218 lwz r4,24(r31): hub: 53 % of its visits wait
+82349D68 trail    # sub_82349D18 lfs f12,48(r30): hub: 42 % of its visits wait
+8234B640 trail    # sub_8234B5A0 lwz r11,4(r3): hub: 38 % of its visits wait
+8234E254 trail    # sub_8234E230 lwz r11,4(r31): hub: 20 % of its visits wait
+8234E26C trail    # sub_8234E230 lwz r11,12(r11): hub: 57 % of its visits wait
+8234E270 trail    # sub_8234E230 lhz r11,1550(r11): hub: 91 % of its visits wait
+8234E2C8 trail    # sub_8234E2C8 lwz r11,36(r3): hub: 46 % of its visits wait
+8234EC3C trail    # sub_8234EC08 lwzx r0,r12,r0: hub: 12 % of its visits wait
+8234F7C4 trail    # sub_8234F798 lwzx r0,r12,r0: hub: 62 % of its visits wait
+82350988 trail    # sub_82350958 lwz r3,0(r3): hub: 71 % of its visits wait
+82350F78 trail    # sub_82350ED0 lwz r11,12(r11): hub: 18 % of its visits wait
+82350F7C trail    # sub_82350ED0 lwz r11,1540(r11): hub: 44 % of its visits wait
+82350FA4 trail    # sub_82350FA0 lwz r3,0(r3): hub: 50 % of its visits wait
+82351A2C trail    # sub_82351A18 lwz r11,0(r31): hub: 67 % of its visits wait
+82352EBC trail    # sub_82352EA8 lwz r31,0(r3): hub: 62 % of its visits wait
+8235369C trail    # sub_82353688 lwz r11,12(r31): hub: 71 % of its visits wait
+82353958 trail    # sub_82353930 lwz r11,28(r11): hub: 71 % of its visits wait
+8235395C trail    # sub_82353930 lwz r11,0(r11): hub: 90 % of its visits wait
+82354E34 trail    # sub_82354DE8 lwz r30,212(r31): hub: 64 % of its visits wait
+82356B0C trail    # sub_82356AF0 lwz r11,0(r31): hub: 12 % of its visits wait
+82356B10 trail    # sub_82356AF0 lwz r30,4(r11): hub: 55 % of its visits wait
+82356B1C trail    # sub_82356AF0 lwz r11,12(r30): hub: 29 % of its visits wait
+82356B84 trail    # sub_82356B50 lhz r11,1550(r11): hub: 34 % of its visits wait
+82356BA4 trail    # sub_82356B50 lwz r11,0(r11): hub: 17 % of its visits wait
+82357318 trail    # sub_82357150 lwz r11,1540(r11): hub: 23 % of its visits wait
+82357320 trail    # sub_82357150 lfs f0,304(r11): hub: 19 % of its visits wait
+82359E0C trail    # sub_82359DE8 lwz r25,12(r4): hub: 71 % of its visits wait
+8235B264 trail    # sub_8235B250 lwz r11,32(r31): hub: 81 % of its visits wait
+8235BC94 trail    # sub_8235BC70 lwz r3,0(r31): hub: 31 % of its visits wait
+8235BEE0 trail    # sub_8235BEE0 lwz r11,12(r3): hub: 71 % of its visits wait
+8235D77C trail    # sub_8235D768 lbz r11,226(r31): hub: 44 % of its visits wait
+8235D8B4 trail    # sub_8235D8A0 lbz r11,226(r31): hub: 31 % of its visits wait
+8235F858 trail    # sub_8235F830 lwz r11,36(r31): hub: 52 % of its visits wait
+8235F864 trail    # sub_8235F830 lwz r11,0(r11): hub: 55 % of its visits wait
+8235FF08 trail    # sub_8235FEE0 lwz r11,244(r30): hub: 67 % of its visits wait
+82360210 trail    # sub_823601B8 lwzx r4,r9,r10: hub: 71 % of its visits wait
+823605F0 trail    # sub_823605D0 lbz r10,240(r31): hub: 71 % of its visits wait
+82360890 trail    # sub_82360880 lbz r11,226(r29): hub: 67 % of its visits wait
+82360AC8 trail    # sub_82360AB0 lbz r11,226(r30): hub: 67 % of its visits wait
+823639B0 trail    # sub_82363980 lwz r10,96(r31): hub: 71 % of its visits wait
+82363DE0 trail    # sub_82363DC0 lwz r11,4(r11): hub: 81 % of its visits wait
+82363F9C trail    # sub_82363F80 lbz r11,240(r31): hub: 27 % of its visits wait
+82364770 trail    # sub_82364728 lwz r10,112(r31): hub: 71 % of its visits wait
+82364E2C trail    # sub_82364E18 lwz r31,0(r3): hub: 71 % of its visits wait
+82364E3C trail    # sub_82364E18 lwz r3,0(r31): hub: 54 % of its visits wait
+823656D4 trail    # sub_823656C0 lwz r11,80(r29): hub: 60 % of its visits wait
+823656EC trail    # sub_823656C0 lwz r11,8(r29): hub: 63 % of its visits wait
+82365A1C trail    # sub_823659F0 lwz r11,12(r31): hub: 63 % of its visits wait
+82365A20 trail    # sub_823659F0 lhz r11,1550(r11): hub: 78 % of its visits wait
+82365A60 trail    # sub_82365A60 lwz r11,0(r3): hub: 53 % of its visits wait
+823665F8 trail    # sub_823665D0 lwz r11,4(r11): hub: 86 % of its visits wait
+823665FC trail    # sub_823665D0 lwz r11,84(r11): hub: 90 % of its visits wait
+82366600 trail    # sub_823665D0 lwz r11,4(r11): hub: 90 % of its visits wait
+823CBE58 trail    # sub_823CBE58 lwz r3,0(r3): hub: 72 % of its visits wait
+823CBFA4 trail    # sub_823CBF90 lwz r3,12(r31): hub: 37 % of its visits wait
+823CBFC0 trail    # sub_823CBF90 lwz r3,84(r31): hub: 11 % of its visits wait
+823CBFC8 trail    # sub_823CBF90 lwz r11,0(r3): hub: 31 % of its visits wait
+823CC14C trail    # sub_823CC118 lwz r11,1784(r11): hub: 71 % of its visits wait
+823CC150 trail    # sub_823CC118 lfs f10,8(r11): hub: 62 % of its visits wait
+823CDA1C trail    # sub_823CD9D0 lfs f0,0(r6): hub: 39 % of its visits wait
+823CF230 trail    # sub_823CF1A0 lwz r3,0(r31): hub: 13 % of its visits wait
+823CF238 trail    # sub_823CF1A0 lwz r11,0(r3): hub: 64 % of its visits wait
+823CF438 trail    # sub_823CF408 lfs f0,0(r31): hub: 28 % of its visits wait
+823CFABC trail    # sub_823CFAA0 lwz r11,1540(r31): hub: 21 % of its visits wait
+823CFAC8 trail    # sub_823CFAA0 lfs f0,320(r11): hub: 54 % of its visits wait
+823CFAE0 trail    # sub_823CFAA0 lfs f3,1512(r31): hub: 20 % of its visits wait
+823CFAF0 trail    # sub_823CFAA0 lfs f0,260(r30): hub: 52 % of its visits wait
+823D2120 trail    # sub_823D1FD8 lfs f7,452(r3): hub: 75 % of its visits wait
+823D279C trail    # sub_823D2770 lwz r11,0(r3): hub: 80 % of its visits wait
+823D27A0 trail    # sub_823D2770 lwz r11,8(r11): hub: 95 % of its visits wait
+823D28C0 trail    # sub_823D2770 lwz r11,0(r3): hub: 75 % of its visits wait
+823D28C4 trail    # sub_823D2770 lwz r11,8(r11): hub: 95 % of its visits wait
+823D35B4 trail    # sub_823D3560 lwz r11,24(r31): hub: 75 % of its visits wait
+823D35C4 trail    # sub_823D3560 lwz r9,0(r11): hub: 95 % of its visits wait
+823D3604 trail    # sub_823D3560 lwz r11,12(r11): hub: 75 % of its visits wait
+823D5220 trail    # sub_823D5200 lwz r11,28(r31): hub: 62 % of its visits wait
+823D52AC trail    # sub_823D5258 lbz r10,28(r31): hub: 62 % of its visits wait
+823D5324 trail    # sub_823D52E8 lwz r11,0(r29): hub: 18 % of its visits wait
+823D5348 trail    # sub_823D52E8 lwz r11,28(r28): hub: 71 % of its visits wait
+823D5AF4 trail    # sub_823D5AE0 lwz r11,32(r31): hub: 86 % of its visits wait
+823D5E30 trail    # sub_823D5E18 lwz r31,8(r30): hub: 86 % of its visits wait
+823D5E3C trail    # sub_823D5E18 lwz r3,24(r31): hub: 90 % of its visits wait
+823D8974 trail    # sub_823D8938 lwz r11,0(r31): hub: 24 % of its visits wait
+823D8988 trail    # sub_823D8938 lfs f0,0(r5): hub: 56 % of its visits wait
+823DA3A8 trail    # sub_823DA380 lwz r10,0(r11): hub: 90 % of its visits wait
+823DA3D8 trail    # sub_823DA380 lwz r29,0(r30): hub: 56 % of its visits wait
+823DA3E0 trail    # sub_823DA380 lwz r11,0(r29): hub: 49 % of its visits wait
+823DA3E4 trail    # sub_823DA380 lwz r11,8(r11): hub: 40 % of its visits wait
+823DF77C trail    # sub_823DF708 lwz r10,0(r11): hub: 12 % of its visits wait
+823DFE54 trail    # sub_823DFD00 lwz r11,0(r9): hub: 71 % of its visits wait
+824019A0 trail    # sub_82401990 lwz r3,0(r3): hub: 95 % of its visits wait; level: 8 % of its visits wait
+82402988 trail    # sub_82402988 lwz r11,16(r3): hub: 85 % of its visits wait; level: 92 % of its visits wait
+82402E90 trail    # sub_82402E90 lwz r3,2756(r3): hub: 85 % of its visits wait; level: 75 % of its visits wait
+82404634 trail    # sub_824045B8 lwzx r4,r10,r3: level: 50 % of its visits wait
+824074E8 trail    # sub_82407448 lbz r11,97(r30): level: 15 % of its visits wait
+8241D2E4 trail    # sub_8241D230 lwz r3,-24624(r23): hub: 75 % of its visits wait; level: 0 % of its visits wait
+8241EF34 trail    # sub_8241EEB8 lwz r11,4(r31): hub: 6 % of its visits wait; level: 22 % of its visits wait
+8241EF78 trail    # sub_8241EEB8 lbz r11,120(r30): hub: 33 % of its visits wait; level: 75 % of its visits wait
+8241F82C trail    # sub_8241F700 lwz r11,0(r29): hub: 19 % of its visits wait; level: 17 % of its visits wait
+8241F838 trail    # sub_8241F700 lwz r11,72(r11): hub: 24 % of its visits wait; level: 23 % of its visits wait
+8241F8F0 trail    # sub_8241F8B8 lwz r11,88(r11): hub: 11 % of its visits wait; level: 11 % of its visits wait
+824200F8 trail    # sub_824200E0 lbz r11,208(r31): hub: 75 % of its visits wait; level: 75 % of its visits wait
+82420F7C trail    # sub_82420F60 lbz r11,84(r31): hub: 28 % of its visits wait; level: 28 % of its visits wait
+824219F4 trail    # sub_824219B8 lfd f0,40(r31): hub: 75 % of its visits wait; level: 75 % of its visits wait
+82422018 trail    # sub_82422000 lwz r10,8(r31): hub: 33 % of its visits wait
+82422090 trail    # sub_82422070 lfd f0,8(r31): hub: 32 % of its visits wait; level: 0 % of its visits wait
+82422318 trail    # sub_82422318 lfs f0,40(r3): level: 19 % of its visits wait
+82458CF4 trail    # sub_82458CD8 lwz r3,28948(r11): hub: 75 % of its visits wait; level: 0 % of its visits wait
+8245AD64 trail    # sub_8245AD38 lwz r11,72(r11): hub: 95 % of its visits wait; level: 92 % of its visits wait
+8245BBF0 trail    # sub_8245BBA8 lwz r11,4(r31): hub: 75 % of its visits wait; level: 75 % of its visits wait
+8245D2F4 trail    # sub_8245D2D8 lbz r11,0(r31): level: 56 % of its visits wait
+824902E8 trail    # sub_824902D8 lwz r10,0(r11): hub: 26 % of its visits wait; level: 61 % of its visits wait
+824902F4 trail    # sub_824902D8 lwz r11,88(r10): hub: 2 % of its visits wait; level: 19 % of its visits wait
+82490CCC trail    # sub_82490C90 lwz r10,0(r3): hub: 29 % of its visits wait; level: 44 % of its visits wait
+82490CD4 trail    # sub_82490C90 lwz r11,4(r10): hub: 9 % of its visits wait; level: 17 % of its visits wait
+82490FE8 trail    # sub_82490EF8 lwzx r4,r9,r11: hub: 0 % of its visits wait; level: 50 % of its visits wait
+82496200 trail    # sub_82496140 lwz r7,604(r30): hub: 71 % of its visits wait; level: 75 % of its visits wait
+824966DC trail    # sub_82496648 lwz r4,64(r11): hub: 28 % of its visits wait; level: 32 % of its visits wait
+824966E0 trail    # sub_82496648 lwz r6,208(r11): hub: 0 % of its visits wait; level: 27 % of its visits wait
+8249C998 trail    # sub_8249C960 lwz r10,4(r11): hub: 62 % of its visits wait; level: 58 % of its visits wait
+8249E3D0 trail    # sub_8249E3B0 lfs f0,180(r31): hub: 34 % of its visits wait; level: 16 % of its visits wait
+8249E3F4 trail    # sub_8249E3B0 lwz r30,0(r11): hub: 20 % of its visits wait; level: 18 % of its visits wait
+8249E474 trail    # sub_8249E3B0 lwz r11,0(r10): hub: 71 % of its visits wait; level: 34 % of its visits wait
+8249F890 trail    # sub_8249F818 lwzx r31,r10,r11: hub: 81 % of its visits wait; level: 14 % of its visits wait
+8249FA94 trail    # sub_8249FA40 lwz r3,0(r30): hub: 4 % of its visits wait; level: 43 % of its visits wait
+8249FDBC trail    # sub_8249FDB8 lwz r11,0(r3): level: 30 % of its visits wait
+8249FDC0 trail    # sub_8249FDB8 lwz r11,40(r11): level: 12 % of its visits wait
+824A06CC trail    # sub_824A06B0 lwz r10,4(r11): hub: 86 % of its visits wait; level: 8 % of its visits wait
+824A0A44 trail    # sub_824A0A30 lwz r10,12(r3): hub: 76 % of its visits wait; level: 29 % of its visits wait
+824AA4A8 trail    # sub_824AA490 lwz r11,0(r3): hub: 90 % of its visits wait; level: 83 % of its visits wait
+824AA4AC trail    # sub_824AA490 lwz r11,148(r11): hub: 90 % of its visits wait; level: 92 % of its visits wait
+824AAEDC trail    # sub_824AAEA0 lbz r11,29416(r11): hub: 24 % of its visits wait; level: 5 % of its visits wait
+824AC058 trail    # sub_824AC010 lwz r11,4(r11): hub: 21 % of its visits wait; level: 9 % of its visits wait
+824AE008 trail    # sub_824AE008 lwz r10,0(r3): hub: 67 % of its visits wait; level: 75 % of its visits wait
+824AE00C trail    # sub_824AE008 lwz r11,0(r10): hub: 90 % of its visits wait; level: 92 % of its visits wait
+824AE208 trail    # sub_824AE1E8 lwz r11,0(r28): hub: 71 % of its visits wait; level: 7 % of its visits wait
+824AE22C trail    # sub_824AE1E8 lwz r11,0(r8): hub: 10 % of its visits wait; level: 15 % of its visits wait
+824AE230 trail    # sub_824AE1E8 lwz r11,0(r11): hub: 90 % of its visits wait; level: 18 % of its visits wait
+824AE234 trail    # sub_824AE1E8 lwz r11,0(r11): hub: 90 % of its visits wait; level: 19 % of its visits wait
+824AE238 trail    # sub_824AE1E8 lwz r10,8(r11): hub: 90 % of its visits wait; level: 18 % of its visits wait
+824AE8B8 trail    # sub_824AE808 lwz r11,0(r3): hub: 0 % of its visits wait; level: 13 % of its visits wait
+824AFAC4 trail    # sub_824AFAC0 lwz r11,0(r3): hub: 67 % of its visits wait; level: 58 % of its visits wait
+824AFAC8 trail    # sub_824AFAC0 lwz r11,4(r11): hub: 86 % of its visits wait; level: 92 % of its visits wait
+824B1930 trail    # sub_824B1918 lwz r11,36(r30): hub: 62 % of its visits wait; level: 58 % of its visits wait
+824B1A10 trail    # sub_824B19C8 lwz r11,4(r11): hub: 71 % of its visits wait; level: 75 % of its visits wait
+824B2424 trail    # sub_824B23F0 lwz r11,4(r11): hub: 71 % of its visits wait; level: 73 % of its visits wait
+824B57E8 trail    # sub_824B57E0 lfs f0,-29972(r11): hub: 71 % of its visits wait; level: 2 % of its visits wait
+824B93A0 trail    # sub_824B9358 lwz r11,0(r30): hub: 0 % of its visits wait; level: 18 % of its visits wait
+824B9AF0 trail    # sub_824B9970 lwz r3,12(r11): level: 16 % of its visits wait
+824B9B30 trail    # sub_824B9970 lfsx f13,r11,r10: level: 12 % of its visits wait
+824B9DA0 trail    # sub_824B9970 lwz r11,0(r3): level: 16 % of its visits wait
+824BC188 trail    # sub_824BC140 lwz r11,0(r30): hub: 57 % of its visits wait; level: 43 % of its visits wait
+824CE108 trail    # sub_824CE040 lwz r10,0(r11): level: 49 % of its visits wait
+824CE290 trail    # sub_824CE040 lwz r11,12(r3): level: 36 % of its visits wait
+8252DB4C trail    # sub_8252DB28 lwz r11,0(r31): level: 88 % of its visits wait
+8252F4E4 trail    # sub_8252F410 lwz r3,64(r31): hub: 21 % of its visits wait
+8253152C trail    # sub_825314C8 lwz r11,0(r3): level: 67 % of its visits wait
+825316C0 trail    # sub_825316C0 lbz r11,144(r3): hub: 0 % of its visits wait; level: 57 % of its visits wait
+82533094 trail    # sub_82533090 lwz r3,12132(r11): hub: 12 % of its visits wait
+82533FB8 trail    # sub_82533F50 lwz r3,4(r11): hub: 0 % of its visits wait; level: 38 % of its visits wait
+82533FBC trail    # sub_82533F50 lwz r11,0(r3): hub: 0 % of its visits wait; level: 37 % of its visits wait
+82533FC0 trail    # sub_82533F50 lwz r11,56(r11): hub: 0 % of its visits wait; level: 12 % of its visits wait
+82541D58 trail    # sub_82541CE0 lvx128 v0,r0,r11: hub: 10 % of its visits wait
+8264D4E0 trail    # sub_8264D4A0 lwz r11,0(r3): hub: 11 % of its visits wait; level: 7 % of its visits wait
+82654474 trail    # sub_82654470 lwz r3,-1000(r11): hub: 12 % of its visits wait; level: 0 % of its visits wait
+82656604 trail    # sub_82656600 lwz r3,-640(r11): hub: 23 % of its visits wait; level: 0 % of its visits wait
+82662814 trail    # sub_82662720 lwz r10,8(r3): hub: 25 % of its visits wait; level: 21 % of its visits wait
+82662A6C trail    # sub_82662A48 lwz r11,8(r31): hub: 48 % of its visits wait; level: 45 % of its visits wait
+82673864 trail    # sub_82673858 lwz r9,0(r11): level: 12 % of its visits wait
+826C7D1C trail    # sub_826C7C58 lwz r11,36(r31): level: 14 % of its visits wait
+826D00BC trail    # sub_826CFE18 lwz r10,0(r30): hub: 23 % of its visits wait; level: 2 % of its visits wait
+826D03C4 trail    # sub_826CFE18 lwz r7,0(r10): hub: 20 % of its visits wait; level: 18 % of its visits wait
+826D081C trail    # sub_826CFE18 lwz r9,0(r31): level: 59 % of its visits wait
+82702628 trail    # sub_827025F0 lwz r31,8(r11): hub: 71 % of its visits wait; level: 75 % of its visits wait
+82702648 trail    # sub_827025F0 lwz r11,84(r11): hub: 90 % of its visits wait; level: 83 % of its visits wait
+8271C74C trail    # sub_8271C738 lbz r11,16(r29): hub: 13 % of its visits wait; level: 13 % of its visits wait
+8271E5C8 trail    # sub_8271E5A0 lwz r10,88(r11): hub: 20 % of its visits wait; level: 45 % of its visits wait
+8271EA30 trail    # sub_8271E9F0 lwz r11,1080(r11): hub: 71 % of its visits wait; level: 0 % of its visits wait
+8272F4FC trail    # sub_8272F4E8 lwz r11,12(r29): hub: 24 % of its visits wait; level: 36 % of its visits wait
+8272F508 trail    # sub_8272F4E8 lwz r11,56(r29): hub: 12 % of its visits wait; level: 11 % of its visits wait
+82735D60 trail    # sub_82735CE0 lwz r4,0(r29): hub: 23 % of its visits wait; level: 32 % of its visits wait
+82735E8C trail    # sub_82735CE0 lwz r11,1284(r11): hub: 13 % of its visits wait; level: 15 % of its visits wait
+8275BC90 trail    # sub_8275BC90 lfs f13,4(r6): hub: 81 % of its visits wait
+8275BF8C trail    # sub_8275BF88 lfs f13,0(r6): hub: 16 % of its visits wait; level: 1 % of its visits wait
+8276B80C trail    # sub_8276B7E0 lfs f0,8(r3): hub: 5 % of its visits wait; level: 10 % of its visits wait
+8276C1B0 trail    # sub_8276C178 lbz r8,0(r7): hub: 30 % of its visits wait; level: 37 % of its visits wait
+8277F72C trail    # sub_8277F678 lwz r29,0(r30): level: 49 % of its visits wait
+82781174 trail    # sub_82781130 lwz r11,12(r31): hub: 60 % of its visits wait; level: 5 % of its visits wait
+827815B0 trail    # sub_82781560 lwzx r3,r11,r10: hub: 12 % of its visits wait; level: 6 % of its visits wait
+8278A94C trail    # sub_8278A910 lwz r11,0(r3): level: 40 % of its visits wait
+82790EFC trail    # sub_82790ED8 lwz r11,32(r31): hub: 14 % of its visits wait; level: 8 % of its visits wait
+827925FC trail    # sub_82792590 lwz r11,16(r11): hub: 28 % of its visits wait; level: 42 % of its visits wait
+8279776C trail    # sub_827974B0 lwz r10,16(r3): hub: 0 % of its visits wait; level: 18 % of its visits wait
+827977A4 trail    # sub_827974B0 lfs f0,56(r10): hub: 36 % of its visits wait; level: 60 % of its visits wait
+8279839C trail    # sub_82798360 lwz r11,88(r10): hub: 19 % of its visits wait; level: 8 % of its visits wait
+827983B8 trail    # sub_82798360 ld r11,72(r28): hub: 0 % of its visits wait; level: 13 % of its visits wait
+8279842C trail    # sub_82798360 lwz r10,0(r11): hub: 44 % of its visits wait; level: 9 % of its visits wait
+82798440 trail    # sub_82798360 lwz r11,16(r10): hub: 0 % of its visits wait; level: 17 % of its visits wait
+8279846C trail    # sub_82798360 lwz r11,0(r25): hub: 12 % of its visits wait; level: 11 % of its visits wait
+82798474 trail    # sub_82798360 lwz r11,92(r11): hub: 3 % of its visits wait; level: 11 % of its visits wait
+82798578 trail    # sub_82798360 lwz r26,8(r22): hub: 35 % of its visits wait; level: 7 % of its visits wait
+82798598 trail    # sub_82798360 lwzx r31,r10,r11: hub: 35 % of its visits wait; level: 28 % of its visits wait
+8279859C trail    # sub_82798360 lwz r29,12(r31): hub: 15 % of its visits wait; level: 0 % of its visits wait
+827985D8 trail    # sub_82798360 lfs f0,20(r31): hub: 0 % of its visits wait; level: 22 % of its visits wait
+82798C18 trail    # sub_82798C08 lwz r11,68(r31): hub: 44 % of its visits wait; level: 18 % of its visits wait
+82798C28 trail    # sub_82798C08 lwz r11,8(r11): hub: 19 % of its visits wait; level: 6 % of its visits wait
+82798C30 trail    # sub_82798C08 lwz r4,16(r11): hub: 25 % of its visits wait; level: 8 % of its visits wait
+82798C44 trail    # sub_82798C08 lwz r11,0(r3): hub: 41 % of its visits wait; level: 17 % of its visits wait
+82798C58 trail    # sub_82798C08 lwz r11,0(r3): hub: 31 % of its visits wait; level: 10 % of its visits wait
+82798C88 trail    # sub_82798C08 lwz r3,268(r31): hub: 30 % of its visits wait; level: 14 % of its visits wait
+82798CA8 trail    # sub_82798C08 lwz r11,472(r31): hub: 50 % of its visits wait; level: 23 % of its visits wait
+8279A8AC trail    # sub_8279A810 lwz r11,16(r11): hub: 36 % of its visits wait; level: 54 % of its visits wait
+8279AAE4 trail    # sub_8279A810 lwz r11,16(r11): hub: 30 % of its visits wait; level: 52 % of its visits wait
+8279ABB4 trail    # sub_8279AB60 ld r30,-8(r9): hub: 14 % of its visits wait; level: 70 % of its visits wait
+8279EB74 trail    # sub_8279EB28 lbz r10,476(r31): hub: 13 % of its visits wait; level: 17 % of its visits wait
+8279EB94 trail    # sub_8279EB28 lwzx r10,r10,r9: hub: 32 % of its visits wait; level: 4 % of its visits wait
+8279EC5C trail    # sub_8279EB28 lhz r11,8(r4): hub: 17 % of its visits wait; level: 17 % of its visits wait
+8279EC74 trail    # sub_8279EB28 lwzx r11,r11,r9: hub: 35 % of its visits wait; level: 8 % of its visits wait
+8279F35C trail    # sub_8279F300 lwz r11,8(r31): hub: 5 % of its visits wait; level: 22 % of its visits wait
+8279F398 trail    # sub_8279F300 lwzx r31,r11,r10: hub: 40 % of its visits wait; level: 28 % of its visits wait
+8279F3A4 trail    # sub_8279F300 lwz r11,0(r31): hub: 21 % of its visits wait; level: 23 % of its visits wait
+8279F3AC trail    # sub_8279F300 lwz r11,92(r11): hub: 5 % of its visits wait; level: 17 % of its visits wait
+8279F42C trail    # sub_8279F300 lwz r11,128(r11): hub: 31 % of its visits wait; level: 0 % of its visits wait
+827A38E8 trail    # sub_827A3710 lwz r3,56(r31): hub: 5 % of its visits wait; level: 24 % of its visits wait
+827A3944 trail    # sub_827A3710 lwz r10,16(r9): hub: 11 % of its visits wait; level: 0 % of its visits wait
+827A4044 trail    # sub_827A3710 lwz r11,12(r3): hub: 10 % of its visits wait; level: 34 % of its visits wait
+827A6A90 trail    # sub_827A6A30 lwzx r30,r11,r10: hub: 25 % of its visits wait
+827A6AD4 trail    # sub_827A6A30 lhz r11,8(r30): hub: 20 % of its visits wait
+827A6B84 trail    # sub_827A6B68 lwz r11,8(r31): hub: 33 % of its visits wait; level: 6 % of its visits wait
+827A6BC4 trail    # sub_827A6B68 lwzx r28,r10,r9: hub: 50 % of its visits wait; level: 10 % of its visits wait
+827A6CB0 trail    # sub_827A6B68 lwzx r31,r11,r27: hub: 31 % of its visits wait; level: 0 % of its visits wait
+827A6CB4 trail    # sub_827A6B68 lwz r11,12(r31): hub: 64 % of its visits wait; level: 7 % of its visits wait
+827BE3FC trail    # sub_827BE3E8 lwz r3,24(r31): hub: 63 % of its visits wait
+827BE400 trail    # sub_827BE3E8 lwz r11,0(r3): hub: 54 % of its visits wait
+827BE404 trail    # sub_827BE3E8 lwz r11,84(r11): hub: 10 % of its visits wait
+827BE570 trail    # sub_827BE568 lwz r11,8(r3): hub: 68 % of its visits wait
+827BE588 trail    # sub_827BE568 lwz r30,16(r11): hub: 46 % of its visits wait
+827BE590 trail    # sub_827BE568 ld r30,0(r30): hub: 48 % of its visits wait
+827C0234 trail    # sub_827C0220 lwz r3,24(r31): hub: 19 % of its visits wait
+827C0290 trail    # sub_827C0220 lwz r10,16(r10): hub: 40 % of its visits wait
+827C029C trail    # sub_827C0220 lfs f13,0(r11): hub: 52 % of its visits wait
+827DAACC trail    # sub_827DAA38 lwz r3,0(r11): hub: 0 % of its visits wait; level: 13 % of its visits wait
+827DC11C trail    # sub_827DC0A8 lwz r11,48(r11): level: 44 % of its visits wait
+827DC150 trail    # sub_827DC0A8 lwz r7,20(r11): hub: 75 % of its visits wait; level: 67 % of its visits wait
+827DC99C trail    # sub_827DC8E0 lfs f4,100(r30): level: 33 % of its visits wait
+827DCB14 trail    # sub_827DC8E0 lfs f3,120(r30): level: 31 % of its visits wait
+827DCB84 trail    # sub_827DC8E0 lfs f0,8(r30): level: 76 % of its visits wait
+827DE71C trail    # sub_827DE700 lwz r11,8(r11): level: 24 % of its visits wait
+827E2088 trail    # sub_827E1EF0 lfs f1,296(r28): level: 61 % of its visits wait
+827E2124 trail    # sub_827E1EF0 lfs f0,0(r10): level: 11 % of its visits wait
+# Port 1857 (2026-12-28): the walk over the 1,840-byte objects (822772C0) asked for nine lines of the next object in one burst at the list's link, and for four more
+# elsewhere in its turn. An ask that finds two or three others under way stands there (the console's samples: 175 cycles an object at the nine, 129 at the look for the
+# next link in front of them). Now the object's transform, a hand native, asks between its matrix products, for the next object by its own link, into the L1: the words at
+# 1492 to 1791 and the matrices at 192 to 387, wherever the object begins in its line. What stood here before: prefetch_ab.txt, group 11.
+82277E70 native 0 1492 1556 1684
+82277E70 native 1 1620 1738 1788
+82277E70 native 2 192 256
+82277E70 native 3 320 384
+# and the two matrices the transform writes last (group 12: nobody asked for these lines before)
+82277E70 native 4 0 64 124

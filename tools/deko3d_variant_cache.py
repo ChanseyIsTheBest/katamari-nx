@@ -32,6 +32,7 @@ NO_HALVES = True  # ssasr-nx (2026-11-30): --no-census-halves; port 461: the bas
 BATCH_OFF = False  # ssasr-nx (2026-12-01): --census-batch-off
 UAM = os.path.join(ROOT, 'out', 'deko3d_tools', 'uam-build', 'uam' + ('.exe' if os.name == 'nt' else ''))  # port 637
 TAG = b'uam110-sw8-bnx7\0'  # banjo_renut_deko3d.cpp kCacheTag (16 bytes with its terminator) (bnx5: port 521, uam patch 9; bnx6: port 535, uam patch 10; bnx7: port 612, uam patch 14)
+CHECKPOINT_HEAD = b'BDKC' + struct.pack('<I', 1) + TAG  # port 1134: a version 1 cache's head (write_cache)
 DEFINE_RE = re.compile(r'#define SPIRV_CROSS_CONSTANT_ID_(\d+) (\S+)')
 
 
@@ -171,11 +172,14 @@ def read_cache(path):
 # ssasr-nx (2026-12-02; the user: "Add dictionary-compressed shader caches"): the version 2 cache's frames (Python 3.14's
 # compression.zstd; banjo_renut_deko3d.cpp kZstdMagic).
 ZSTD_MAGIC = bytes.fromhex('28b52ffd')
+ZSTD_DICT_MAGIC = bytes.fromhex('37a430ec')
 
 
 def zstd_dict(content):
+    # Port 1169 (clos2-nx, jetstrike94, 2026-12-26): a trained dictionary starts with zstd's own magic; any other bytes are a
+    # raw one (a page's, made from the player's shaders), which ZstdDict refuses unless told. The NRO's zstd takes both.
     from compression import zstd
-    return zstd.ZstdDict(bytes(content))
+    return zstd.ZstdDict(bytes(content), is_raw=bytes(content[:4]) != ZSTD_DICT_MAGIC)
 
 
 def zstd_unpack(frame, zdict):
@@ -193,7 +197,7 @@ def write_cache(path, entries, dict_bytes=None, level=19, jobs=8):
             out += struct.pack('<QI', key, len(entries[key])) + entries[key]
     else:
         from compression import zstd
-        zdict = zstd.ZstdDict(bytes(dict_bytes))
+        zdict = zstd_dict(dict_bytes)
 
         def pack(key):
             frame = zstd.compress(entries[key], level=level, zstd_dict=zdict)
@@ -335,6 +339,17 @@ def generic_drops(cid):
     return 1000 <= cid <= 1255 or cid in (900, 901, 903, 904, 905, 906, 909, 929) or 920 <= cid <= 923
 
 
+# Port 986 (spacemarine-nx's pull request 4, BanhMi93P; reworked): plume's wider generic variant (genericDropsWideOnly,
+# renut_deko3d_generic_drops_wide): these constants dropped too. Keep the two lists the same. With --generic each
+# pipeline's wide generic variant is made beside its classic one (nothing made before is left out), so a cache holds the
+# generic variant the runtime asks for first. RENUT_GENERIC_DROPS_WIDE=0: the classic ones only, as before.
+GENERIC_WIDE = os.environ.get('RENUT_GENERIC_DROPS_WIDE', '1') != '0'
+
+
+def generic_drops_wide(cid):
+    return generic_drops(cid) or cid == 926 or 932 <= cid <= 944 or cid == 946 or 950 <= cid <= 973 or 1300 <= cid <= 1355 or cid == 1403
+
+
 # 2026-10-18: alpha functions (constant 903 = function + 1) assumed for a list pipeline that records none (a version 3
 # list, or a record converted from one): 8 (no alpha test) and 7 (>=, the alpha-to-coverage test at 0.5), the two the
 # Ryujinx runs saw 161 of 164 times, and 5 (>, 103 of the 183 variants run 47 compiled during play); the console builds
@@ -389,15 +404,34 @@ def sasrt_guess(hashes, spec):
 # DMC_VARIANT_GENERIC_CLAMPS=1: for a game that turns asura_renut_generic_keeps_clamps on (port 390: off by default, so
 # the clamped generics are left out unless asked for; they were made by default before).
 GENERIC_TARGETS = os.environ.get('DMC_VARIANT_GENERIC_TARGETS', '1') != '0'
-GENERIC_KEPT7 = 0xFF010000 if os.environ.get('DMC_VARIANT_GENERIC_CLAMPS', '0') == '1' else 0
+# Port 2005 (the tool's half: scconv-nx, 2026-12-22, whose first console run compiled 282 variants made here with another 927; the rule:
+# render/spec_word7_rule.h): bits 11-26 of sasrt_words[7] are constant 1402's (the 3D textures of certain size), so bit 16 and bits 24-27 mean
+# asura's and dmc's targets only in a game that has those keys on. Set the package's own switches for such a game here too:
+# ASURA_GLSL_FIXED16_BIAS=1, DMC_TARGET_WIDE_ALPHA=1 (or DMC_VARIANT_WIDE_ALPHA=1).
+FIXED16 = os.environ.get('ASURA_GLSL_FIXED16_BIAS', '0') == '1'
+WIDE_ALPHA = '1' in (os.environ.get('DMC_VARIANT_WIDE_ALPHA', '0'), os.environ.get('DMC_TARGET_WIDE_ALPHA', '0'))
 
 
-def target_bias_927(sw7):
+def word7_marks(fixed16, wide_alpha):
+    """The bits of sasrt_words[7] that are such marks with these keys."""
+    return (0x10000 if fixed16 else 0) | (0x0F000000 if wide_alpha else 0)
+
+
+GENERIC_KEPT7 = 0xF0000000 | word7_marks(FIXED16, WIDE_ALPHA) if os.environ.get('DMC_VARIANT_GENERIC_CLAMPS', '0') == '1' else 0
+
+
+def known_3d(sw7, fixed16=None, wide_alpha=None):
+    """Constant 1402: the fetch constants whose 3D texture has a certain size, but those whose bits a mark may have."""
+    marks = word7_marks(FIXED16 if fixed16 is None else fixed16, WIDE_ALPHA if wide_alpha is None else wide_alpha)
+    return (sw7 & ~marks) >> 11 & 0xFFFF
+
+
+def target_bias_927(sw7, fixed16=None, wide_alpha=None):
     """render/pipeline.cpp Build()'s constant 927 beside 925 (blur_renut_target_bias_rgb, on): 2 with asura-nx's fixed16
     bit (sasrt_words[7] bit 16), 1 | the wide-alpha targets << 4 (bits 24-27, dmc_renut_target_wide_alpha), else 1."""
-    if sw7 & 0x10000:
+    if (FIXED16 if fixed16 is None else fixed16) and sw7 & 0x10000:
         return 2
-    if sw7 & 0x0F000000:
+    if (WIDE_ALPHA if wide_alpha is None else wide_alpha) and sw7 & 0x0F000000:
         return 1 | (((sw7 >> 24) & 0xF) << 4)
     return 1
 
@@ -416,6 +450,97 @@ def generic_of(tail, ps, reserved, no_clip, sw7, kept7=None):
     if no_clip:
         g[929] = 0
     return g
+
+
+# pgr3-nx (2026-12-15, pgr3_gpu_raw_vertex_inputs): the raw vertex inputs' constants (1430 + location, 1470 + n) come from the vertex layout,
+# not from the pipeline's key: render/pipeline.cpp AddRawVertexInputs, here from a list record's layout. A list recorded by a build from before
+# the packed vertex elements has other layouts, so only the lists named with --raw-inputs are asked, and what they say of a vertex shader goes to
+# every pipeline that has it (a shader is drawn with one or two layouts).
+RAW_FORMATS = {'R32_FLOAT': (1, 1), 'R32G32_FLOAT': (2, 2), 'R32G32B32_FLOAT': (3, 3), 'R32G32B32A32_FLOAT': (4, 4), 'R16G16_FLOAT': (5, 1),
+               'R16G16_UNORM': (6, 1), 'R16G16_SNORM': (7, 1), 'R16G16_SSCALED': (8, 1), 'R16G16_USCALED': (9, 1), 'R16G16B16A16_FLOAT': (10, 2),
+               'R16G16B16A16_UNORM': (11, 2), 'R16G16B16A16_SNORM': (12, 2), 'R16G16B16A16_SSCALED': (13, 2), 'R16G16B16A16_USCALED': (14, 2),
+               'R8G8B8A8_UNORM': (15, 1), 'R8G8B8A8_SNORM': (16, 1), 'R8G8B8A8_SSCALED': (17, 1), 'R8G8B8A8_USCALED': (18, 1), 'B8G8R8A8_UNORM': (19, 1),
+               'R10G10B10A2_UNORM_VERTEX': (20, 1), 'R10G10B10A2_SNORM_VERTEX': (21, 1)}
+RAW_STREAMS = 16
+
+
+def render_formats():
+    """plume's RenderFormat: number -> name"""
+    text = open(os.path.join(ROOT, 'app', 'thirdparty', 'plume', 'plume_render_interface_types.h'), encoding='utf-8').read()
+    body = re.search(r'enum class RenderFormat \{(.*?)\};', text, re.S).group(1)
+    body = re.sub(r'//[^\n]*', '', body)
+    return dict(enumerate(n.strip() for n in body.split(',') if n.strip()))
+
+
+def raw_constants(locations, strides, elements, names):
+    """AddRawVertexInputs: {constant: value}, empty where the elements stay as they are. elements: (location, format, slot, offset)"""
+    found, parts = [], [0] * RAW_STREAMS
+    for location, fmt, slot, offset in elements:
+        if slot >= RAW_STREAMS or location >= 32 or len(found) >= 32 or location not in locations:
+            continue
+        number, words = RAW_FORMATS.get(names.get(fmt), (0, 0))
+        word = offset // 4
+        if not number or offset & 3 or (word + words) * 4 > strides[slot] or word + words > 32:
+            return {}
+        for w in range(word, word + words):
+            parts[slot] |= 1 << (w // 4)
+        found.append((location, number, slot, word))
+    raw, first = 0, []
+    for p in parts:
+        first.append(raw)
+        raw += bin(p).count('1')
+    if raw >= len(found) or raw > 8 or len(locations) + raw > 32:
+        return {}
+    out = {}
+    for location, number, slot, word in found:
+        attribute = first[slot] + bin(parts[slot] & ((1 << (word // 4)) - 1)).count('1')
+        out[1430 + location] = 0x80000000 | number | (attribute * 4 + (word & 3)) << 8
+    n = 0
+    for slot, p in enumerate(parts):
+        for part in range(32):
+            if p >> part & 1:
+                out[1470 + n] = 0x80000000 | min(4, strides[slot] // 4 - part * 4) << 16 | slot << 8 | part
+                n += 1
+    return out
+
+
+def read_raw_inputs(path, glsl_dir):
+    """{vertex shader: [its raw constants, one dict a layout]} from a list's records"""
+    data = open(path, 'rb').read()
+    magic, _, key_size, _ = struct.unpack_from('<4sIII', data, 0)
+    if magic != b'RNPL':
+        sys.exit(f'deko3d_variant_cache: {path}: not a pipeline list')
+    names, out, locations, at = render_formats(), {}, {}, 16
+    while at + 4 <= len(data):
+        (size,) = struct.unpack_from('<I', data, at)
+        at += 4
+        end = at + size
+        if end > len(data) or size < key_size + RAW_STREAMS * 5 + 4:
+            break
+        vs = f"{struct.unpack_from('<Q', data, at)[0]:016X}"
+        p = at + key_size
+        strides = []
+        for _ in range(RAW_STREAMS):
+            strides.append(struct.unpack_from('<I', data, p + 1)[0] if data[p] else 0)
+            p += 5
+        (count,) = struct.unpack_from('<I', data, p)
+        p += 4
+        elements = []
+        for _ in range(count):
+            p += 1 + data[p] + 4  # (the name and its index)
+            location, fmt, slot, offset = struct.unpack_from('<4I', data, p)
+            p += 16
+            elements.append((location, fmt, slot, offset))
+        at = end
+        if vs not in locations:
+            f = os.path.join(glsl_dir, f'vs_{vs}.glsl')
+            text = open(f, encoding='utf-8').read() if os.path.exists(f) else ''
+            locations[vs] = {int(n) for n in re.findall(r'const uint g_rv(\d+) = ', text)}
+        if locations[vs]:
+            raw = raw_constants(locations[vs], strides, elements, names)
+            if raw not in out.setdefault(vs, []):
+                out[vs].append(raw)
+    return out
 
 
 def read_list(path, blend_skip_on, alpha_guess=ALPHA_GUESS, primary_only=False):
@@ -503,6 +628,10 @@ def read_list(path, blend_skip_on, alpha_guess=ALPHA_GUESS, primary_only=False):
         if sw[8] and vs:  # sasrt-nx (2026-11-08): sasrt_gpu_export_format_spec, constants 940-943
             for k in range(4):
                 spec[940 + k] = sw[8 + k]
+            # Port 1144 (render/export_words.h): bits 24-26 of [9]: which 32 registers 940 names (constant 946; 0: not set)
+            spec[941] = sw[9] & 0xFFFFFF
+            if sw[9] >> 24 & 7:
+                spec[946] = sw[9] >> 24 & 7
         if plain and ps:
             spec[926] = plain
         if ps:  # sasrt-nx (2026-11-09, sasrt_gpu_fetch_conversion_spec): constants 950-957
@@ -532,6 +661,8 @@ def read_list(path, blend_skip_on, alpha_guess=ALPHA_GUESS, primary_only=False):
             for i in range(6):
                 if sw[28 + i]:
                     spec[1350 + i] = sw[28 + i]
+            if sw[34] & 0x30 == 0x10:  # port 1253 (render/early_z_rule.h): inside an occlusion query, no 909
+                spec[FLAG_DEPTH_WRITES] = 1
             if sw[34] & 1:  # ssasr-nx (2026-11-30): ssasr_gpu_size_roundtrip's off half, constant 1360
                 spec[1360] = 1
             if sw[34] & 4:  # ssasr-nx (2026-11-30): ssasr_gpu_pixel_origin_spec, constant 1378
@@ -542,8 +673,8 @@ def read_list(path, blend_skip_on, alpha_guess=ALPHA_GUESS, primary_only=False):
                 spec[1400] = sw[34] >> 8
             if sw[35] >> 16:
                 spec[1401] = sw[35] >> 16
-            if (sw[7] >> 11) & 0xFFFF:
-                spec[1402] = (sw[7] >> 11) & 0xFFFF
+            if known_3d(sw[7]):  # (port 2005)
+                spec[1402] = known_3d(sw[7])
             for b in range(6):  # 1404-1406, 1407 (sun verify), 1408 (preshader second set), 1409 (clamp census)
                 if sw[35] & (4 << b):
                     spec[1404 + b] = 1
@@ -779,6 +910,117 @@ def res_copies(pipelines, odd_heights=False):
     return out
 
 
+def sub_one_x_copies(pipelines, step_mask):
+    """Port 940 (mua2-nx d16a208d, 2026-12-15, --sub-one-x): each pipeline with a pixel shader and bit 31 of 926 (sasrt_gpu_one_x: set only
+    when resolution_scale is 1.0, render/draw.cpp) as dynamic resolution below 720 lines draws it: bit 31 clear, and
+    also with the texel step bits of step_mask cleared in 1401 where set (run E2 against run D, the same hashes: of
+    116 new console records, 100 differ by bit 31 only or with 1401's 0x140, 11 more by 926's 0x140 too, also made).
+    [(source
+    index, (hashes, spec))]."""
+    out = []
+    for i, (h, sp) in enumerate(pipelines):
+        if h[1] == '0' * 16 or not sp.get(926, 0) >> 31:
+            continue
+        a = dict(sp)
+        a[926] = sp[926] & 0x7FFFFFFF
+        if not a[926]:
+            del a[926]
+        made = [a]
+        if step_mask and sp.get(1401, 0) & step_mask:
+            b = dict(a)
+            b[1401] = sp[1401] & ~step_mask
+            if not b[1401]:
+                del b[1401]
+            made.append(b)
+        if step_mask and sp[926] & step_mask:
+            for base in list(made):  # the same fetches no longer plain (926's bits of those fetches clear too)
+                c = dict(base)
+                c[926] = c.get(926, 0) & ~step_mask
+                if not c[926]:
+                    del c[926]
+                made.append(c)
+        out += [(i, (h, m)) for m in made if m != sp]
+    return out
+
+
+# Port 1134 (BAO-NX's --layout-cross and --checkpoint, gracemeria-nx's installer/shader_cover.js, cars2-nx's
+# tools/cars2_base_dksh.py, one form of the three, 2026-12-26): the stand-ins of shaders and pairings no list has. A draw
+# whose own variant is missing draws with a generic one, and stops for its compile when that is missing too; a generic
+# variant keeps what plume's genericDrops leaves: the vertex kill (914), the raw vertex inputs (1430 and up; port 1133 takes
+# the plain ones instead) and the targets' gamma, bias and clamp (924, 925, 927, 990).
+TARGET_CONSTANTS = (924, 925, 927, 990)
+
+
+def stand_ins(prefix, defaults, base, shipped_only=False):
+    """A shader's generic variants with `base` (what the draw's layout or targets give it): config_specs' (shipped_only: its
+    first, the shipped configuration's) and, where the shader has the vertex kill's constant, each with it
+    (render/pipeline.cpp gives 914 = 1 with a pixel shader and no geometry shader only)."""
+    specs = config_specs(prefix, defaults, base)
+    if shipped_only:
+        specs = specs[:1]
+    if any(cid == 914 for cid, _ in defaults):
+        specs += [{**s, 914: 1} for s in specs]
+    return specs
+
+
+def read_layouts(path):
+    """The distinct vertex layouts of a list's records: [(strides, elements)], elements (location, format, slot, offset),
+    as read_raw_inputs reads them (BAO-NX's read_declarations)."""
+    data = open(path, 'rb').read()
+    magic, _, key_size, streams = struct.unpack_from('<4sIII', data, 0) if len(data) >= 16 else (b'', 0, 0, 0)
+    if magic != b'RNPL' or streams != RAW_STREAMS:
+        sys.exit(f'deko3d_variant_cache: {path}: not a pipeline list')
+    out, at = {}, 16
+    while at + 4 <= len(data):
+        (size,) = struct.unpack_from('<I', data, at)
+        at += 4
+        end = at + size
+        if end > len(data) or size < key_size + RAW_STREAMS * 5 + 4:
+            break
+        p = at + key_size
+        strides = []
+        for _ in range(RAW_STREAMS):
+            strides.append(struct.unpack_from('<I', data, p + 1)[0] if data[p] else 0)
+            p += 5
+        (count,) = struct.unpack_from('<I', data, p)
+        p += 4
+        elements = []
+        for _ in range(count):
+            if p >= end or p + 1 + data[p] + 20 > end:
+                sys.exit(f'deko3d_variant_cache: {path}: a record at byte {at} whose vertex elements run past its end')
+            p += 1 + data[p] + 4  # (the name and its index)
+            elements.append(struct.unpack_from('<4I', data, p))
+            p += 16
+        out[(tuple(strides), tuple(elements))] = True
+        at = end
+    return list(out)
+
+
+def layout_specs(text, defaults, layouts, formats):
+    """The raw input constants a vertex shader gets from each layout that feeds every raw input it reads, one dict a distinct
+    set (BAO-NX; gracemeria-nx infers the same from the listed shaders that read as much or more)."""
+    locations = {int(n) for n in re.findall(r'const uint g_rv(\d+) = ', text)}
+    declared, out = {c for c, _ in defaults}, {}
+    if locations:
+        for strides, elements in layouts:
+            if locations <= {e[0] for e in elements}:
+                spec = {k: v for k, v in raw_constants(locations, strides, elements, formats).items() if k in declared}
+                if spec:
+                    out[tuple(sorted(spec.items()))] = spec
+    return list(out.values())
+
+
+def target_specs(paths):
+    """The distinct sets of the targets' constants (TARGET_CONSTANTS) the lists' draws have, their generic pipelines' too."""
+    out = {}
+    for path in paths:
+        for (_, ps), spec in read_list(path, False, ()):
+            s = {k: spec[k] for k in TARGET_CONSTANTS if spec.get(k)}
+            if ps != '0' * 16 and s:
+                out[tuple(sorted(s.items()))] = s
+    return list(out.values())
+
+
 def main():
     ap = argparse.ArgumentParser()
     # ssasr-nx (2026-12-01; the user: "build the prediction"): the variants a mode switch makes. The first internal
@@ -807,6 +1049,11 @@ def main():
                     help="only the shipped configuration's variants (no A/B halves, no configuration alternates)")
     ap.add_argument('--res-copies', action='store_true',
                     help='each pipeline with a fetch at scale code 4 or 6 also as 720 and 1080 lines draw it')
+    ap.add_argument('--sub-one-x', action='store_true',
+                    help="port 940 (mua2-nx): each listed pipeline with 926's bit 31 also as dynamic resolution below 720 draws it "
+                         "(bit 31 clear; also with --sub-one-x-step-mask's 1401 bits clear)")
+    ap.add_argument('--sub-one-x-step-mask', type=lambda v: int(v, 0), default=0x140,
+                    help="with --sub-one-x: 1401's texel step bits that also change (default 0x140, from mua2-nx's run E2's list)")
     ap.add_argument('--res-odd-heights', action='store_true',
                     help="with --res-copies: also with the scaled fetches' texel step bits (1401 / 1402) cleared")
     ap.add_argument('--generic', action='store_true',
@@ -820,6 +1067,18 @@ def main():
     # "vs HASH ps HASH id=value ..." with read_list's ids (the flags -1 to -3 too), taken as read_list gives them.
     ap.add_argument('--predicted', action='append', default=[],
                     help='predicted pipelines (tools/deko3d_variant_predict.py), compiled like the lists\' own')
+    ap.add_argument('--raw-inputs', action='append', default=[],
+                    help='pgr3-nx: a pipeline list of a build with pgr3_gpu_raw_vertex_inputs: its layouts give the vertex shaders\' raw input constants')
+    ap.add_argument('--layout-cross', action='append', default=[], metavar='LIST',
+                    help="port 1134 (BAO-NX): every vertex shader's stand-in with each vertex layout of this pipeline list "
+                         "that feeds all its raw inputs (repeatable; a big set: Batman's 48,358 variants, 95 MB). Since port "
+                         "1133 a draw without it takes the plain one --generic makes, a few vertex fetches slower")
+    ap.add_argument('--target-cross', action='append', default=[], metavar='LIST',
+                    help="port 1134 (cars2-nx): every pixel shader's stand-in with each set of the targets' gamma, bias and "
+                         "clamp constants (924, 925, 927, 990) this list's draws have (repeatable)")
+    ap.add_argument('--checkpoint', default=None, metavar='FILE',
+                    help='port 1134 (BAO-NX): each compiled variant is also appended to this file (a cache file itself), and '
+                         'a run started again with it goes on from there')
     ap.add_argument('--predicted-min-score', type=float, default=0.0,
                     help='only the predicted pipelines scored at least this (the size against the coverage)')
     ap.add_argument('--glsl', default=os.path.join(ROOT, 'out', 'deko3d_shaders', 'glsl_opt'))
@@ -857,6 +1116,9 @@ def main():
                     help="write every variant as '<vs|ps>_<HASH> <id>=<value>,...' (the constants that differ from the "
                          "shader's defaults, ids ascending): the banjo-nx installer's list. Metadata only (shader hashes "
                          "and numbers); each line is checked to give its key again from the GLSL")
+    ap.add_argument('--export-all', default=None,
+                    help="port 1134 (BAO-NX): --export-variants' form for an installer's second list, the stand-ins of "
+                         "--layout-cross and --target-cross with it: compiled in the page, not prepared at every start")
     ap.add_argument('--no-census-halves', action='store_true',
                     help='ssasr-nx (2026-11-30): leave out the off halves of A/B 306-315 (a base cache; a first run '
                          'records the keys the A/B asks for). Port 461: the default')
@@ -871,6 +1133,11 @@ def main():
     ap.add_argument('--runtime-log', action='append', default=[],
                     help="a console's renut log: the run-time variants it names (base size and hash) are added")
     a = ap.parse_args()
+    if a.export_variants and a.export_all:
+        sys.exit('deko3d_variant_cache: --export-variants or --export-all, one a run')
+    if a.export_variants and (a.layout_cross or a.target_cross):  # port 1134 (19 thousand lines took a console 24 s)
+        sys.exit('deko3d_variant_cache: --layout-cross / --target-cross are not for --export-variants\' prepare list (the '
+                 'console would load them all at every start): --export-all writes them')
     global ROUND_GUESS, NO_HALVES, BATCH_OFF
     ROUND_GUESS = a.round_guess
     NO_HALVES = a.no_census_halves or not a.census_halves  # port 461
@@ -959,6 +1226,21 @@ def main():
             predicted_at.add(len(pipelines))
             pipelines.append(item)
         print(f'deko3d_variant_cache: --res-copies: {len(added)} pipelines as other internal heights draw them')
+    if a.sub_one_x:  # port 940 (mua2-nx, 2026-12-15): see --sub-one-x; the shipped configuration's variant only
+        # of each list record's own pipeline only (the A/B halves and guesses would add about 3,200 for nothing seen)
+        seen = {(h, tuple(sorted(sp.items()))) for h, sp in pipelines}
+        primary = []
+        for path in a.list:
+            primary += read_list(path, a.blend_skip, primary_only=True)
+        added = [(src, item) for src, item in sub_one_x_copies(primary, a.sub_one_x_step_mask)
+                 if (item[0], tuple(sorted(item[1].items()))) not in seen]
+        uniq = {}
+        for src, item in added:
+            uniq.setdefault((item[0], tuple(sorted(item[1].items()))), item)
+        for item in uniq.values():
+            predicted_at.add(len(pipelines))
+            pipelines.append(item)
+        print(f'deko3d_variant_cache: --sub-one-x: {len(uniq)} pipelines as dynamic resolution below 720 draws them')
     for path in a.variants:
         for line in open(path, encoding='utf-8', errors='replace'):
             parts = line.split()
@@ -986,6 +1268,29 @@ def main():
                 if at + 1 < len(parts) and parts[at + 1].isdigit():
                     spec[FLAG_GS] = int(parts[at + 1])
             pipelines.append(((parts[1], parts[3]), spec))
+    if a.raw_inputs:  # pgr3-nx (2026-12-15): see read_raw_inputs
+        raw = {}
+        for path in a.raw_inputs:
+            for vs, sets in read_raw_inputs(path, a.glsl).items():
+                for s in sets:
+                    if s not in raw.setdefault(vs, []):
+                        raw[vs].append(s)
+        out, unknown = [], set()
+        predicted_old, predicted_at = predicted_at, set()
+        for i, (h, sp) in enumerate(pipelines):
+            if any(1430 <= k < 1480 for k in sp) or h[0] == '0' * 16:
+                sets = [{}]
+            elif h[0] in raw:
+                sets = raw[h[0]]
+            else:
+                sets = [{}]
+                unknown.add(h[0])
+            for s in sets:
+                if i in predicted_old:
+                    predicted_at.add(len(out))
+                out.append((h, {**sp, **s}))
+        print(f'deko3d_variant_cache: --raw-inputs: layouts of {len(raw)} vertex shaders; {len(unknown)} others in these pipelines have none known')
+        pipelines = out
     # pgr3-nx (2026-12-03): --drop, the constants of features the shipped settings now leave off taken out of every
     # pipeline (the lists were recorded with them on; the game asks for the variants without them).
     if a.drop:
@@ -997,7 +1302,7 @@ def main():
         pipelines = [(h, {k: v for k, v in sp.items() if k not in ids}) for h, sp in pipelines]
         print(f'deko3d_variant_cache: --drop {a.drop}: {dropped} of {len(pipelines)} pipelines had one of them')
     # banjo-nx (2026-11-22): --runtime-log alone is enough (a small cache of a level's misses, appended to the card's).
-    if not pipelines and not a.generic and not a.runtime_log:
+    if not pipelines and not a.generic and not a.runtime_log and not a.layout_cross and not a.target_cross:
         sys.exit('deko3d_variant_cache: no pipelines (--list, --variants or --runtime-log)')
 
     todo = {}
@@ -1030,8 +1335,12 @@ def main():
                 # wide generic below is not: without it the prebuild compiled it, blocking, and every specialised
                 # pipeline queued behind it (one took 354 s on core 3 in a race, 3 draws a frame on the generic pipeline
                 # meanwhile).
-                sspecs += [g for g in ({k: v for k, v in s.items() if not generic_drops(k)} for s in sspecs)
-                           if g not in sspecs]
+                gens = [{k: v for k, v in s.items() if not generic_drops(k)} for s in sspecs]
+                if GENERIC_WIDE:  # port 986: the wide generic variants too
+                    gens += [{k: v for k, v in s.items() if not generic_drops_wide(k)} for s in sspecs]
+                for g in gens:
+                    if g not in sspecs:
+                        sspecs.append(g)
             for sspec in sspecs:
                 defines = variant_defines(shader[1], sspec)
                 if (prefix, h, defines) in seen:
@@ -1058,7 +1367,7 @@ def main():
             shader = glsl_of(prefix, h)
             if shader is None:
                 continue
-            for sspec in config_specs(prefix, shader[1], {}):
+            for sspec in stand_ins(prefix, shader[1], {}):  # port 1134: the vertex kill's (914) too
                 defines = variant_defines(shader[1], sspec)
                 if (prefix, h, defines) in seen:
                     continue
@@ -1073,6 +1382,44 @@ def main():
                 names.setdefault(key, f'{name} {defines} (generic)')
                 gen_added += 1
         print(f'deko3d_variant_cache: generic variants: {gen_added} the lists did not have')
+    if a.layout_cross or a.target_cross:  # port 1134
+        layouts = {}
+        for path in a.layout_cross:
+            layouts.update(dict.fromkeys(read_layouts(path)))
+        targets, formats = target_specs(a.target_cross), render_formats()
+        cross_added, vertex_shaders, no_layout = {'vs': 0, 'ps': 0}, 0, 0
+        for name in sorted(os.listdir(a.glsl)):
+            m = re.fullmatch(r'(vs|ps)_([0-9A-F]{16})\.glsl', name)
+            shader = glsl_of(m.group(1), m.group(2)) if m else None
+            if shader is None:
+                continue
+            prefix, h = m.groups()
+            if prefix == 'vs':
+                bases = layout_specs(shader[0], shader[1], layouts, formats) if a.layout_cross else []
+                vertex_shaders += 1
+                no_layout += not bases
+            else:
+                bases = targets
+            for sspec in (s for base in bases for s in stand_ins(prefix, shader[1], base, a.shipped_only)):
+                defines = variant_defines(shader[1], sspec)
+                if (prefix, h, defines) in seen:
+                    continue
+                seen.add((prefix, h, defines))
+                mk = f'{name}|{signature[name]}|{defines}'
+                key = memo.get(mk)
+                if key is None:
+                    key = fnv1a64(variant_text(shader[0], defines).encode('utf-8'))
+                memo_new[mk] = key
+                todo.setdefault(key, (key, 'vert' if prefix == 'vs' else 'frag',
+                                      lambda g=shader[0], d=defines: variant_text(g, d).encode('utf-8')))
+                names.setdefault(key, f'{name} {defines}')
+                cross_added[prefix] += 1
+        if a.layout_cross:
+            print(f'deko3d_variant_cache: --layout-cross: {vertex_shaders} vertex shaders x {len(layouts)} layouts: '
+                  f'{cross_added["vs"]} stand-ins more; {no_layout} shaders no layout packs')
+        if a.target_cross:
+            print(f'deko3d_variant_cache: --target-cross: {len(targets)} sets of target constants: {cross_added["ps"]} '
+                  f'pixel stand-ins more')
     # 2026-10-20: the variants a console compiled in play, from its renut logs ("uam: run-time variant (stage S, N bytes,
     # base M bytes HASH): defines"): the shader is the GLSL file of M bytes whose FNV-1a 64 is HASH, the variant's
     # defines the first ascending run of the line's constants (as plume inserted them after the first line).
@@ -1124,6 +1471,7 @@ def main():
     json.dump(dict(memo, **memo_new), open(memo_path + '.tmp', 'w', encoding='utf-8'))
     os.replace(memo_path + '.tmp', memo_path)
 
+    a.export_variants = a.export_variants or a.export_all  # port 1134
     if a.export_variants:
         # 2026-10-22 (the banjo-nx installer, which compiles the variants in the player's browser): names[key] is
         # "<file> <the #define lines>"; written as ids and values, checked against the key.
@@ -1150,6 +1498,14 @@ def main():
             f.write('\n'.join(lines_out) + '\n')
         print(f'deko3d_variant_cache: {len(lines_out)} variants written to {a.export_variants} (every key checked)')
     entries = read_cache(a.merge)
+    if a.checkpoint:  # port 1134: what an earlier run compiled of these variants
+        if os.path.isfile(a.checkpoint) and open(a.checkpoint, 'rb').read(24) != CHECKPOINT_HEAD:
+            sys.exit(f'deko3d_variant_cache: {a.checkpoint} is not a checkpoint of this compiler: name another file or '
+                     f'delete it')
+        kept = read_cache(a.checkpoint)
+        entries.update((k, v) for k, v in kept.items() if k in todo)
+        print(f'deko3d_variant_cache: checkpoint {a.checkpoint}: {len(kept)} variants, '
+              f'{sum(k in todo for k in kept)} of them of this run')
     if a.dry_run:
         known = sum(1 for key in entries if key in todo)
         print(f'deko3d_variant_cache: {lines} pipelines, {len(todo)} stage variants, {missing} stages without GLSL; '
@@ -1162,6 +1518,10 @@ def main():
         for key, _, _ in work:  # 2026-10-20: the few a merge compiles, by name (what the lists alone did not give)
             print(f'  to compile: {key:016X} {names.get(key, "?")}')
     failed = 0
+    checkpoint = None
+    if a.checkpoint:  # written whole first: a run stopped inside a record leaves a tail that would hide the next ones
+        write_cache(a.checkpoint, kept)
+        checkpoint = open(a.checkpoint, 'ab')
     with concurrent.futures.ThreadPoolExecutor(a.jobs) as ex:
         for i, (key, dksh, err) in enumerate(ex.map(compile_one, work)):
             if dksh is None:
@@ -1170,8 +1530,13 @@ def main():
                     print(f'  uam failed for {key:016X}: {err}')
             else:
                 entries[key] = dksh
+                if checkpoint:
+                    checkpoint.write(struct.pack('<QI', key, len(dksh)) + dksh)
+                    checkpoint.flush()
             if (i + 1) % 200 == 0:
                 print(f'  {i + 1}/{len(work)}', flush=True)
+    if checkpoint:
+        checkpoint.close()
     if a.prune:
         entries = {k: v for k, v in entries.items() if k in todo}
     dict_bytes = open(a.dksh_dict, 'rb').read() if a.dksh_dict else None

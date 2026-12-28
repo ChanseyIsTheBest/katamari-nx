@@ -2,7 +2,7 @@
 
 <h1 align=center>Beautiful Katamari — Nintendo Switch port</h1>
 
-<p align=center><b>katamari-nx 1.0.3</b> · <a href="https://chanseyisthebest.github.io/katamari-nx-installer/">web installer</a> · <a href="https://github.com/ChanseyIsTheBest/katamari-nx/releases/tag/v1.0.3">release</a></p>
+<p align=center><b>katamari-nx 1.0.4</b> · <a href="https://chanseyisthebest.github.io/katamari-nx-installer/">web installer</a> · <a href="https://github.com/ChanseyIsTheBest/katamari-nx/releases/tag/v1.0.4">release</a></p>
 
 An unofficial native port of the Xbox 360 version of **Beautiful Katamari** (Namco Bandai Games, 2007), with its
 downloadable content, made by static recompilation with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and drawn by
@@ -21,9 +21,11 @@ Xbox 360 disc image (`.iso`, the NTSC-U release); the DLC packages (`Content/<pr
    **39-bit address space**.
 
 - Album applet mode does not give the game enough memory.
-- **Updating from 1.0.2:** make a new `katamari-nx.zip` on the installer page and extract it over your folder. Your
+- **Updating from 1.0.2 or 1.0.3:** make a new `katamari-nx.zip` on the installer page and extract it over your folder. Your
   `katamari.toml` and saves stay. Quicker: replace only `katamari-nx.nro` with the one from the release; the game then
   compiles its shaders again as it meets them, so it can stutter for a moment in new places the first time.
+- **Your old settings are kept**, 4x MSAA among them. For 1.0.4's lighter default, set MSAA to off in the game's menu
+  (**A + B + X + Y + L + R** held together, then Graphics), or delete `katamari.toml`.
 - **Updating from 1.0.1 or older:** the same, but delete the old `switch/katamari-nx/game_root/` folder before you extract
   the zip (the game's files are packed and re-encoded since 1.0.2). 1.0.1 unpacked the DLC into
   `switch/katamari-nx/renut/0000000000000000/4E4D07DC/00000002/`: the packages in `dlc/` are read instead, so those
@@ -37,14 +39,16 @@ Features:
 - Two players: every controller is its own player (handheld counts as one); single Joy-Cons held sideways, one per
   player. **L + R + ZR** opens the system's controller screen.
 - Face buttons by position, as on the Xbox 360 pad (Switch B = Xbox A, A = B, Y = X, X = Y), or by letter.
-- 720p handheld, 1080p docked, at stock clocks on three cores. The hub and menus hold 60 fps; the biggest stages drop
-  below that.
+- 720p handheld, 1080p docked, at stock clocks on three cores, close to 60 fps almost always.
+- A menu in the game (**A + B + X + Y + L + R** held together): graphics, controls, game, system and achievements.
+  Changes show at once.
 - Smaller on the SD card: the installer packs the game's files (LZ4, the movies ZXC), re-encodes the music and voices
   to Opus, and can re-encode the movies to H.265, which the Switch's video hardware plays: about 1.6 GB instead of
   2.9 GB.
 - The DLC is read in place from `dlc/`, and the installer writes the game folder's index, so the first start skips
   the folder scan.
-- 4x MSAA (the game's own edge smoothing) by default.
+- CMAA2 anti-aliasing by default, in handheld and docked, over the whole picture. MSAA (2x, 4x, 8x), SMAA, FXAA and TAA
+  are in the menu.
 - The game asks for its data before it needs it (the memory predictor, with rules made for this game;
   [memory-predictor.md](docs/memory-predictor.md)).
 - Release built with link-time optimisation and PGO, the profile taken from a session on the console.
@@ -55,7 +59,7 @@ Features:
 
 | Setting | What it does |
 | --- | --- |
-| `msaa_level` | Edge smoothing samples: `4` (the game's own, default), `2` or `1` (off) |
+| `msaa_level` | Edge smoothing samples (MSAA): `1` (off, default), `2`, `4` (as on the Xbox 360) or `8` |
 | `frame_cap` | `"Off"` (uncapped, as on the Xbox 360; default) or `"30"` |
 | `user_language` | `1` English (default), `2` Japanese |
 | `katamari_dlc_unlock_packs` | Also load the DLC packs that only unlock what the game unlocks itself (`false`, default) |
@@ -100,7 +104,7 @@ shaders). The whole process is in [docs/building.md](docs/building.md).
   base), [sa2-nx](https://github.com/ChanseyIsTheBest/sa2-nx), [futari-nx](https://github.com/ChanseyIsTheBest/futari-nx),
   Peggle 2, Sonic & All-Stars Racing Transformed, [kameo-nx](https://github.com/ChanseyIsTheBest/kameo-nx), Pac-Man
   Championship Edition DX, and the Torchlight port's findings on 2 MB blocks.
-- The ports whose fixes 1.0.3 takes through the ultimate base (docs/ultimate-fixes.md names each): among them rr6-nx
+- The ports whose fixes 1.0.4 takes through the ultimate base (docs/ultimate-fixes.md names each): among them rr6-nx
   (the LZ4 / ZXC game files, the DLC read in place), sasrt-nx (Sonic & All-Stars Racing Transformed: the media guide,
   the render thread), culdcept-nx (the Opus sounds, the H.265 movies on NVDEC, the two-size folder index), blur-nx,
   banjo-nx, vivapinata-nx (the movie hook) and the Cave ports.

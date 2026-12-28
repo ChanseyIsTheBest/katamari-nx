@@ -12,6 +12,7 @@ says otherwise. A new port's differ wherever they name the game: its manifest, i
 | --- | --- |
 | Start a new port from the base | [porting-a-360-game-prompt.md](porting-a-360-game-prompt.md), the order of work and its rules as a prompt for a new session, then [building.md](building.md) |
 | Move an existing port onto the base | [rebasing-a-port-prompt.md](rebasing-a-port-prompt.md): a full rebase on the base's tree, grafting only what the game needs from the original project, as a prompt for a new session |
+| Bring a port up to the base's newest commit | [syncing-a-port-prompt.md](syncing-a-port-prompt.md): every base commit since the port's last sync, what the new commits and prompt steps ask of it, the checks, the record (the other two prompts set a timer to run it every 2 days) |
 | Build the base | [building.md](building.md): the game files, code generation, the shaders, the Switch builds, PGO, the installer, tests |
 | See what the base changed from katamari-nx 1.0.1 | [changelog.md](changelog.md), a line per port, then the port's full row in [ultimate-fixes.md](ultimate-fixes.md) |
 | Find out why a switch is off, or turn one on for a game | [off-by-default.md](off-by-default.md) |
@@ -24,8 +25,10 @@ says otherwise. A new port's differ wherever they name the game: its manifest, i
 | Take load off the render thread | [render-thread-turn-offs.md](render-thread-turn-offs.md): the keys a port turns off when its own console log shows a 0 over whole gameplay sessions, and the measurements a player's build turns off |
 | Compile the game's shader variants before the console asks, or make the shader cache smaller | [shader-variant-predictor.md](shader-variant-predictor.md): the variant predictor (the whole game's variants from one recorded session), the resolution copies, the compressed (version 2) DKSH cache, and the installer's coverage levels |
 | Make the game's files smaller on the SD card | [media-compression.md](media-compression.md): H.265 movies, Opus audio, LZ4 / ZXC packing, every format the ports met, the encoder settings, the traps |
+| Tell players how to use mods, or make a port ready for them | [mods.md](mods.md): the `mods` folder beside the program, where a mod's file goes, archives with an index of their own |
 | Fix a crash the code generation caused | [codegen-crash-fixes.md](codegen-crash-fixes.md): the kinds of bug, and the scans that find more of each |
 | Use the hand-written natives of the other ports in a game | [natives/README.md](../natives/README.md): `tools/natives_find.py` lists the ones the game's code has |
+| Show the game on a computer with Switch Frame Tap | [switch-frame-tap.md](switch-frame-tap.md): what the base does for it, and the log lines to look for |
 | Find a game's XDK build, and the XDK library natives our ports have for it | [xdk-versions.md](xdk-versions.md) |
 | Port a game built with a later XDK | [xdk-notes.md](xdk-notes.md) |
 | See a whole port, step by step | [katamari-notes.md](katamari-notes.md) |
@@ -49,10 +52,12 @@ what in it still applies.
 | [render-thread-turn-offs.md](render-thread-turn-offs.md) | Reference | blur-nx's (2026-11-20): the render thread's per-game checks and the job threads' tags check a port can turn off, each with its cost, the log line that decides it and what the ports found; the measurements a player's build turns off |
 | [xdk-versions.md](xdk-versions.md) | Reference | The XDK build of each of our 35 ported games (title updates, kernel imports, compiler), how they were read, and the XDK library functions our ports have hand-written natives for, by build |
 | [xdk-notes.md](xdk-notes.md) | Reference | What ports at a later XDK met: hooks, the device layout |
-| [hand-and-machine-optimising-guide.md](hand-and-machine-optimising-guide.md) | Guide | sasrt-nx's guide (2026-11-11): measuring first, machine copies, hand natives, the order that paid off, a checklist for one function |
+| [switch-frame-tap.md](switch-frame-tap.md) | Guide | Switch Frame Tap (the game on a computer): what goes wrong without the base's ports 1248-1249, the keys, the log lines |
+| [hand-and-machine-optimising-guide.md](hand-and-machine-optimising-guide.md) | Guide | sasrt-nx's guide (2026-11-11): measuring first, machine copies, the order that paid off, a checklist for one function. Its section 3, hand natives, is tabletennis-nx's (2026-12-28): which functions, the plan before any code, ten worked patterns, the cycles, the bench |
 | [optimising-functions.md](optimising-functions.md) | Guide | The hot-function method written for Katamari: the machine track, the hand track, console profiles, checking, measuring, PGO |
 | [memory-predictor.md](memory-predictor.md) | Guide | The prefetch rules of game-code batch 3: the kinds of rule, the learned ones, recording a game on the PC, the model and the search, checking on the console, the costs, what was tried and lost |
 | [media-compression.md](media-compression.md) | Guide | sasrt-nx's (2026-11-23), from twelve ports: the files the SDK reads in a game file's place (port 259), LZ4 against ZXC, H.265 movies (CRI SFD and USM, ASF with WMV3 or VC-1, Bink 1), Opus from raw PCM, XMA1 / XMA2, Wwise, XACT, Blur's `.baf` and CRI ADX, each port's results, the traps, what the base still lacks |
+| [mods.md](mods.md) | Guide | The mods folder (port 1950): for players, and for whoever makes a port |
 | [sasrt-batch-cc2.md](sasrt-batch-cc2.md) | Record | sasrt-nx's handoff of port 121: whole-program register liveness for the machine copies, stack forwarding, the trap and calling-convention rules, its results |
 | [katamari-notes.md](katamari-notes.md) | Record | katamari-nx's notes, 2026-10-30 to 11-05: code generation, Renut at Katamari's addresses, the shaders, the hot functions, Ryujinx, every console test, 1.0.0 and 1.0.1 |
 | [codegen-crash-fixes.md](codegen-crash-fixes.md) | Record | Katamari's code-generation crashes (a function never found, a function table read as a jump table, a split function, a vcall thunk, a DLC level) and the scans after them |

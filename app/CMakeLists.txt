@@ -239,6 +239,7 @@ if(RENUT_CARD_DIRECT)
 endif()
 # Batch 4 (2026-12-14; docs/game-code-ideas.md, ideas 231 on):
 #   - RENUT_CARD_BIT_TEST (234, 247): a store's card test is its address's sign bit. OFF: the compare with 0x7F000000.
+#   - RENUT_CARD_STRAIGHT (262): no test in front of a store's card. OFF: 234's, or the compare.
 #   - RENUT_QUIET_CARDS (245; Switch): a card that has to be cleared, one assembly routine that keeps every register
 #     (sdk/src/core/quiet_calls_switch.cpp). OFF: seven instructions at each store.
 #   - RENUT_INDIRECT_SHARED (244, 246, 248; Switch): calls through pointers with one call a site, the rest shared, and 2,048
@@ -246,11 +247,31 @@ endif()
 #   - RENUT_QUIET_TEXT (233, 249; Switch): the text loops' eight bytes at a time in assembly that uses seven registers
 #     (rex/ppc/byte_loops.h). OFF: C++ functions.
 #   - RENUT_STACK_RANGE (231; Switch): the compiler is told where guest stacks lie (tools/late_forms.py). OFF: not told.
-#   - RENUT_LATE_FORMS_CHECK (PC): looks, at every function and store, whether what 231 and 234 take for granted holds, and logs
-#     where it does not (cpu/banjo_hot_guest.cpp). For test runs.
+#   - RENUT_LATE_FORMS_CHECK (PC and Switch): looks, at every function and store, whether what 231 and 234 take for granted holds,
+#     and compares every address, float and word of tools/stack_vectors.py (268, 273) with the stack's; logs where it does not hold,
+#     and every 30 s how many it compared (cpu/banjo_hot_guest.cpp). For test runs.
 option(RENUT_CARD_BIT_TEST "Store cards: the test is the address's sign bit (exact but for the device registers' window)" ON)
 if(RENUT_CARD_BIT_TEST)
     add_compile_definitions(REX_CARD_BIT_TEST)
+endif()
+option(RENUT_CARD_STRAIGHT "Store cards: no test of the address, the card itself is looked at (exact; game-code idea 262)" ON)
+if(RENUT_CARD_STRAIGHT)
+    add_compile_definitions(REX_CARD_STRAIGHT)
+endif()
+option(RENUT_VRSQRTEFP_MULX "Switch: vrsqrtefp's zero and infinity by FMULX, no selection (the same bits; game-code idea 266)" ON)
+if(NOT RENUT_VRSQRTEFP_MULX)
+    add_compile_definitions(REX_VRSQRTEFP_SELECT)
+endif()
+# Port 2044 (brazuca-nx, xsaja, 2026-12-28; tools/vmx_float_macros.py has the numbers): vrsqrtefp with one Newton step, not two: 20 cycles less a
+# square root, as near to the 360's results as two steps are (nearer behind two rounds of the game's own), but other last bits than theirs: ON at
+# the user's word (2026-12-28). With RENUT_VRSQRTEFP_MULX only. RENUT_RSQRT_AB, for a timing build alone: both forms, A/B 1351.
+option(RENUT_RSQRT_ONE_STEP "Switch: vrsqrtefp with one Newton step (last bits differ from the two-step form; as near to the 360)" ON)
+option(RENUT_RSQRT_AB "Switch, for timing: vrsqrtefp's two forms side by side, two steps in the off half of A/B 1351" OFF)
+if(RENUT_RSQRT_ONE_STEP)
+    add_compile_definitions(REX_RSQRT_ONE_STEP)
+    if(RENUT_RSQRT_AB)
+        add_compile_definitions(REX_RSQRT_AB)
+    endif()
 endif()
 option(RENUT_QUIET_CARDS "Switch: cards cleared by one assembly routine that keeps every register (exact)" ON)
 if(RENUT_QUIET_CARDS)
@@ -282,11 +303,28 @@ option(RENUT_HIDDEN_SYMBOLS "Switch: the program's own symbols hidden (exact)" O
 if(NOT RENUT_HIDDEN_SYMBOLS)
     add_compile_definitions(REX_DEFAULT_VISIBILITY)
 endif()
+#   - RENUT_STACK_VECTORS (268): vector accesses of stack slots by the stack pointer, and a float that is read back from a vector just
+#     stored from the vector (tools/stack_vectors.py).
+option(RENUT_STACK_VECTORS "Vector accesses of stack slots by the stack pointer (exact)" ON)
+if(NOT RENUT_STACK_VECTORS)
+    add_compile_definitions(REX_STACK_VECTORS_OFF)
+endif()
+#   - RENUT_FIXED_CTX (game-code idea 267; Switch): the guest registers' address in x27 for good, not an argument every function keeps and
+#     saves a register for (rex/ppc/fixed_ctx.h, tools/fixed_ctx.py). Needs the copies in place (SASRT_HOT_IN_PLACE, below).
+#     RENUT_FIXED_CTX_CHECK: a test build that compares x27 with the argument in every function of the game.
+option(RENUT_FIXED_CTX "Switch: the guest registers' address in a register of its own (exact)" ON)
+option(RENUT_FIXED_CTX_CHECK "Switch test builds: stop where host code enters the game without setting that register" OFF)
+if(REXGLUE_PLATFORM_SWITCH AND RENUT_FIXED_CTX)
+    add_compile_definitions(RENUT_FIXED_CTX)
+    if(RENUT_FIXED_CTX_CHECK)
+        add_compile_definitions(RENUT_FIXED_CTX_CHECK)
+    endif()
+endif()
 option(RENUT_STACK_RANGE "Switch: the compiler is told where guest stacks lie and that they are aligned (exact)" ON)
 if(NOT RENUT_STACK_RANGE)
     add_compile_definitions(REX_STACK_RANGE_OFF)
 endif()
-option(RENUT_LATE_FORMS_CHECK "PC test builds: log a stack outside its range or a store into the device registers' window" OFF)
+option(RENUT_LATE_FORMS_CHECK "Test builds: log a stack outside its range, a store into the device registers' window, a wrong stack vector or lane" OFF)
 if(RENUT_LATE_FORMS_CHECK)
     add_compile_definitions(REX_STACK_RANGE_CHECK REX_CARD_WINDOW_LOOK)
 endif()
@@ -302,6 +340,81 @@ endif()
 option(RENUT_SILENT_STORES "Stores that mostly change nothing: compared first (exact; the Switch)" ON)
 if(NOT RENUT_SILENT_STORES)
     add_compile_definitions(REX_SILENT_STORES_OFF)
+endif()
+#   - RENUT_RESET_GUARD (port 1288, 2026-12-27, src/cpu/reset_guard.h): the loops of idea 272 leave out the objects whose pages nobody has stored to
+#     since they were last found clean (a second bit of the page's store card). tools/post_codegen.py puts it into the code (card_spill.py,
+#     reset_guard.py; RENUT_RESET_GUARD=0 in its environment: not). OFF: compiled out, the cards' bytes as before.
+option(RENUT_RESET_GUARD "Switch: loops that clear the same fields of every object of a list skip unwritten pages (key renut_reset_guard)" ON)
+if(RENUT_RESET_GUARD AND REXGLUE_PLATFORM_SWITCH)
+    add_compile_definitions(RENUT_RESET_GUARD)
+endif()
+#   - RENUT_TRAIL_SHORT_WRITE (port 801, 2026-12-17): the trail entry in four instructions and no branch (tools/prefetch_ahead.py,
+#     rex_pf_trail_): a thread nobody follows writes into the idle ring (sdk/src/core/trail.cpp) instead of testing a null pointer, and
+#     the rings lie on a megabyte so clearing bit 19 wraps. OFF: REX_TRAIL_CBZ, the six instructions with the test, as before.
+option(RENUT_TRAIL_SHORT_WRITE "The trail entry without the null test (port 801); OFF: the test, as before" ON)
+if(NOT RENUT_TRAIL_SHORT_WRITE)
+    add_compile_definitions(REX_TRAIL_CBZ)
+endif()
+#   - RENUT_TRAIL_ADDRESSES (batch 10, 5452): the trail entry is the guest address as it stands in the register, and the helper thread makes the
+#     line of it (sdk/include/rex/trail.h, Follower::addresses): one shift a visit less on the game's threads, the same lines asked for. The
+#     generated renut_pch.h says to the app which form it writes, so a tree generated without the rule goes on with lines. OFF: lines, as before.
+option(RENUT_TRAIL_ADDRESSES "The trail holds addresses, the helper makes the lines (batch 10, 5452); OFF: lines, as before" ON)
+if(RENUT_TRAIL_ADDRESSES)
+    add_compile_definitions(RENUT_TRAIL_ADDRESSES)
+endif()
+#   - RENUT_KATAMARI_SDK_NATIVES (2026-12-17, tools/port_natives.py): the XDK library natives of Project Gotham Racing 4 (C runtime,
+#     XAudio, XAudio2 / XMA, Direct3D's XGraphics) ported for the functions that are the same instructions here
+#     (app/src/cpu/hot/sdk/katamari_sdk_*_natives.h; their hand.txt lines come last). OFF: none of the headers is included, the
+#     wrappers decline and the recompiled originals run. Run time: toml key katamari_sdk_natives_off, a bit a group.
+option(RENUT_KATAMARI_SDK_NATIVES "The SDK library natives ported from PGR4 (tools/port_natives.py); OFF: not included" ON)
+if(RENUT_KATAMARI_SDK_NATIVES)
+    add_compile_definitions(RENUT_KATAMARI_SDK_NATIVES=1)
+endif()
+#   - RENUT_PREFETCH_AB (port 798): a measurement build: the rule groups of app/src/cpu/hot/prefetch_ab.txt switched off and on
+#     by the in-run A/B (targets 630 to 639, and 623 to 629 for single rules, port 1520; banjo_renut_ab_targets). A test of a global before each grouped rule; OFF: none.
+option(RENUT_PREFETCH_AB "Measurement build: the prefetch rule groups follow the in-run A/B (targets 623-639)" OFF)
+if(RENUT_PREFETCH_AB)
+    add_compile_definitions(RENUT_PREFETCH_AB)
+endif()
+#   - RENUT_PREFETCH_FAR (2026-12-16, a measurement of the memory model): the rules' far offsets (into the L2 only, pldl2keep).
+#     OFF: those left out (RENUT_PREFETCH_NO_FAR; the near offsets and the trail as they are). The P7 groups with far offsets
+#     (g1, g3, g4, g5) gained nothing on the console, where the model says the far offsets are 11 % of the main thread.
+option(RENUT_PREFETCH_FAR "The prefetch rules' far offsets (pldl2keep); OFF: left out, a measurement" ON)
+if(NOT RENUT_PREFETCH_FAR)
+    add_compile_definitions(RENUT_PREFETCH_NO_FAR)
+endif()
+#   - RENUT_PLAIN_ADD (batch 10, 5424 to 5426; a measurement, OFF): a guest address whose register's upper half is zero on every way is made by
+#     `add x, base, x` instead of `add x, base, w, uxtw` (on the A57 one cycle instead of two, and either integer pipe instead of the
+#     multi-cycle one, by Arm's table). Exact either way; the predictor cannot see the difference, so one comparison on the console has to
+#     say. OFF: the program is the same as without the rule (tools/batch9/cb.py, i5426k).
+option(RENUT_PLAIN_ADD "Measurement: guest addresses by a plain 64-bit add where the register's upper half is zero (batch 10, 5426)" OFF)
+if(RENUT_PLAIN_ADD)
+    add_compile_definitions(RENUT_PLAIN_ADD)
+endif()
+#   - RENUT_RUNAHEAD (the redesign table's T14, 2026-12-17; ON at the user's word, 2026-12-18: "I want t14 on by default"; an existing
+#     build folder keeps its cached value: cmake -DRENUT_RUNAHEAD=ON <folder>): a game's `run` prefetch rules post where
+#     their loop is into a ring, and a helper thread on core 3 asks for the entries ahead of it (rex/runahead.h, sdk/src/core/runahead.cpp;
+#     the cvar memory_runahead turns the helper on). OFF: the posts are not there at all.
+option(RENUT_RUNAHEAD "Switch: the run-ahead helper's posts at a game's `run` rules (T14; exact: prefetches only)" ON)
+if(RENUT_RUNAHEAD)
+    add_compile_definitions(RENUT_RUNAHEAD)
+endif()
+#   - RENUT_RUNAHEAD_AB_POSTS (2026-12-18, a measurement build): no post while the in-run A/B has target 660 off, so the A/B weighs the
+#     whole of T14 (the posts and the helper's asks) against nothing in one run (a load and a branch a post in both halves).
+option(RENUT_RUNAHEAD_AB_POSTS "Measurement build: the run-ahead posts follow the in-run A/B's target 660" OFF)
+if(RENUT_RUNAHEAD AND RENUT_RUNAHEAD_AB_POSTS)
+    add_compile_definitions(RENUT_RUNAHEAD_AB_POSTS)
+endif()
+#   - RENUT_HAND_B16_NEON / RENUT_HAND_B16_AB (the redesign table's T4, 2026-12-18): Katamari's hand natives move 16 bytes at a time
+#     through a NEON q register instead of an inline memcpy (app/src/cpu/hot/banjo_hand_natives.h, detail::WithB16). _AB, a
+#     measurement build: the NEON form except in the off half of the in-run A/B's target 662. Both OFF: the memcpy form, as before.
+option(RENUT_HAND_B16_NEON "Katamari's hand natives: 16-byte moves through NEON q registers (T4)" OFF)
+option(RENUT_HAND_B16_AB "Measurement build: the T4 form follows the in-run A/B's target 662" OFF)
+if(RENUT_HAND_B16_NEON)
+    add_compile_definitions(RENUT_HAND_B16_NEON)
+endif()
+if(RENUT_HAND_B16_AB)
+    add_compile_definitions(RENUT_HAND_B16_AB)
 endif()
 option(RENUT_PREFETCH_AHEAD_L2 "RENUT_PREFETCH_AHEAD's lines into the L2 cache only" OFF)
 if(RENUT_PREFETCH_AHEAD_L2)
@@ -329,11 +442,42 @@ option(RENUT_HAND_SNAN_VECTOR "Hand natives: signalling-NaN tests on whole vecto
 if(NOT RENUT_HAND_SNAN_VECTOR)
     add_compile_definitions(RENUT_HAND_SNAN_WORDS)
 endif()
+#   - RENUT_HAND_CHAIN_STRAIGHT (port 1861, ideas 5950 to 5954, 2026-12-28; Switch): Katamari's transform chain (sub_82277E70) in one straight line for
+#     each of its paths, every matrix in registers. OFF: RENUT_HAND_CHAIN_GENERIC (one body for all paths).
+option(RENUT_HAND_CHAIN_STRAIGHT "Switch: Katamari's transform chain a straight line a path, no register saved (exact)" ON)
+if(NOT RENUT_HAND_CHAIN_STRAIGHT)
+    add_compile_definitions(RENUT_HAND_CHAIN_GENERIC)
+endif()
+#   - RENUT_PURE_LFS_SHARED (port 1862, idea 5955, 2026-12-28; Switch): an exact single load's denormal way once (rex/ppc/diet_ops.h, SingleToDoublePure).
+#     OFF: REX_PURE_LFS_IN_LINE (ten instructions at each load).
+option(RENUT_PURE_LFS_SHARED "Switch: a denormal single's conversion in one shared routine (exact)" ON)
+if(NOT RENUT_PURE_LFS_SHARED)
+    add_compile_definitions(REX_PURE_LFS_IN_LINE)
+endif()
 #   - RENUT_HAND_LIVE_ONLY (idea 188): in the form that runs, the hand natives leave the registers something reads after them
 #     (app/generated/hand_live_out.h, tools/hand_live_out.py) and not their dead stack frame. OFF: RENUT_HAND_ALL_REGISTERS.
 option(RENUT_HAND_LIVE_ONLY "Hand natives: leave the live registers only, no dead stack frame (proven)" ON)
 if(NOT RENUT_HAND_LIVE_ONLY)
     add_compile_definitions(RENUT_HAND_ALL_REGISTERS)
+endif()
+#   - RENUT_NATIVES_FIXED (port 1291, idea 3503, 2026-12-27; Switch): whether a hand native is on is a constant of the build, taken from the
+#     game's own settings file (app/<game>_switch_defaults.toml: each key of kKeys in banjo_hot_guest.cpp, and katamari_sdk_natives_off), as the
+#     two keys below: every native asked its state byte and the in-run A/B's target first, with a cold call that could have changed the whole
+#     context. The start says which key asks for something else ([hot] ... has no effect). OFF: the keys act again (and A/B 69, 661).
+#     Port 2079 (Table Tennis): a list of any length, and a game's own natives behind it (cpu/hot/own_natives.h); how they are read: cmake/natives_fixed.cmake.
+option(RENUT_NATIVES_FIXED "Switch: the hand natives' keys fixed at build time from the game's settings file (exact)" ON)
+if(RENUT_NATIVES_FIXED AND REXGLUE_PLATFORM_SWITCH)
+    file(GLOB _renut_nf_toml "${CMAKE_CURRENT_SOURCE_DIR}/*_switch_defaults.toml")
+    list(LENGTH _renut_nf_toml _renut_nf_tomls)
+    if(NOT _renut_nf_tomls EQUAL 1)
+        message(STATUS "RENUT_NATIVES_FIXED: ${_renut_nf_tomls} settings files: the natives ask their keys at run time")
+    else()
+        include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/natives_fixed.cmake")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_renut_nf_toml}" "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/banjo_hot_guest.cpp")
+        renut_natives_fixed("${_renut_nf_toml}" "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/banjo_hot_guest.cpp" _renut_nf_definitions _renut_nf_says)
+        add_compile_definitions(${_renut_nf_definitions})
+        message(STATUS "RENUT_NATIVES_FIXED: ${_renut_nf_says}")
+    endif()
 endif()
 #   - RENUT_GUEST_CAS_FIXED (idea 78) / RENUT_GUEST_FENCES_FIXED (idea 79): the guest compare-and-swap's relaxed form
 #     and the guest fences' split forms (the keys' defaults) without their run-time tests. OFF:
@@ -375,6 +519,14 @@ option(RENUT_CARD_RUN_COMPARE "Store cards: a run's test at each store as one sh
 if(NOT RENUT_CARD_RUN_COMPARE)
     add_compile_definitions(REX_CARD_RUN_PLAIN_COMPARE)
 endif()
+# Port 1929 (host code round, 2026-12-28): FFmpeg's WMV3 decoder, which only a movie hook such as src/cpu/katamari_wmv_ffmpeg.cpp calls: 357 KB of
+# the NRO and 229 KB of zeroed memory. ON: in the program, as before. A port whose own code has no WMV movies decoded by FFmpeg writes OFF here.
+# Code that names AV_CODEC_ID_WMV3 then stops the build with this switch's name, the log says at the start that the decoder is not there, and a
+# search for it at run time is an error line.
+option(RENUT_WMV3_DECODER "FFmpeg's WMV3 decoder in the program (movies by a hook of the port's own)" ON)
+if(NOT RENUT_WMV3_DECODER)
+    add_compile_definitions(RENUT_WITHOUT_WMV3)
+endif()
 include(generated/rexglue.cmake)
 # Port 158 (from fnxf_xiii, its note of 2026-10-26): the function registration (generated/renut_register.cpp, one
 # function of about 44,000 SetFunction calls, run once at start) without optimisation in the Switch build. GCC's
@@ -396,7 +548,7 @@ if(TARGET renut_codegen)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_custom_command(OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/generated/codegen.build.stamp" APPEND
         COMMAND "${CMAKE_COMMAND}" -E env "REXSDK_DIR=${REXSDK_DIR}"
-                "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/post_codegen.py")
+                "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/post_codegen.py" --from-build)  # tabletennis-nx
 endif()
 # The codegen flavour (written by tools/post_codegen.py) names the build in the "[enhancements]" log line.
 set(BANJO_FLAVOR_FILE "${CMAKE_CURRENT_SOURCE_DIR}/generated/codegen_flavor.txt")
@@ -439,6 +591,29 @@ foreach(_shard RANGE 0 ${_banjo_hot_last_shard})
     endif()
     list(APPEND BANJO_HOT_SHARD_FILES src/cpu/banjo_hot_shard_${_shard}.cpp)
 endforeach()
+# renut-ultimate (2026-12-16, the codegen predictor's flag sweep; the user's OK for flags on the hot units that keep results
+# exact): options after the build's own for the hot units alone (banjo_hot_guest.cpp and its shards), e.g. -O2. The predictor
+# put -O2 at main -1.4 %, draw -1.7 % against -O3 (in copies of tens of thousands of instructions -O3's extra loop work costs
+# instructions and registers). Empty (the default): as before.
+set(RENUT_HOT_OPT "" CACHE STRING "Extra options for the hot units after the build's own (e.g. -O2); empty: none")
+# The hand-written natives keep -O3 whatever RENUT_HOT_OPT says (a #pragma GCC optimize region around their header): on the console
+# -O2 made Beautiful Katamari's n_82277E70::Registers 40 % dearer (9.4 -> 13.3 % of the main thread), while the generated copies
+# got a little cheaper. OFF: the natives take the units' options.
+option(RENUT_HOT_NATIVES_O3 "The hand-written natives at -O3 whatever the hot units' options" OFF)
+if(RENUT_HOT_NATIVES_O3)
+    add_compile_definitions(RENUT_HOT_NATIVES_O3)
+endif()
+# Port 800: app/src/cpu/hot/banjo_hot_opt.inc, a game's own roots at other options (an optimize attribute a root, GCC only; Beautiful
+# Katamari's: its job threads' 267 roots at -O2 -fno-tree-pre, on the console all threads -2.5 % of CPU). OFF: no list.
+option(RENUT_HOT_OPT_ROOTS "The hot roots of app/src/cpu/hot/banjo_hot_opt.inc at the options it gives them" ON)
+if(NOT RENUT_HOT_OPT_ROOTS)
+    add_compile_definitions(RENUT_HOT_OPT_ROOTS_OFF)
+endif()
+if(NOT RENUT_HOT_OPT STREQUAL "")
+    separate_arguments(_renut_hot_opt UNIX_COMMAND "${RENUT_HOT_OPT}")
+    set_source_files_properties(src/cpu/banjo_hot_guest.cpp ${BANJO_HOT_SHARD_FILES} PROPERTIES COMPILE_OPTIONS "${_renut_hot_opt}")
+    message(STATUS "hot units: ${RENUT_HOT_OPT}")
+endif()
 
 set(RENUT_SOURCES
     src/main.cpp
@@ -471,6 +646,8 @@ set(RENUT_SOURCES
     src/me/banjo_renderdoc.cpp
     # On/off switches and the startup summary of every performance enhancement (src/cpu/banjo_enhancements.h).
     src/cpu/banjo_enhancements.cpp
+    src/cpu/reset_guard.cpp
+    src/cpu/cast_sites.cpp
     # sa2-nx's CPU rounds: the PC side of the post-codegen self-checks and the censuses (empty on the Switch), and
     # the start-up check of every instruction form that only one processor has.
     src/cpu/banjo_codegen_checks.cpp
@@ -525,10 +702,18 @@ else()
     set(RENUT_BUILD_KIND "pc")
 endif()
 set(RENUT_BUILD_STAMP_DIR "${CMAKE_CURRENT_BINARY_DIR}/build_stamp")
+# Port 936 (mua2-nx): the stamp names the last commit that changed code (docs and the NRO's icon and version left out), so a docs-only
+# commit relinks nothing. OFF: the stamp is HEAD and any uncommitted edit, as before.
+option(RENUT_BUILD_STAMP_CODE_ONLY "Build stamp = the last commit that changed code (docs, *.md, icons and nro_version.cmake left out)" ON)
+if(RENUT_BUILD_STAMP_CODE_ONLY)
+    set(RENUT_BUILD_STAMP_CODE_ONLY_VALUE 1)
+else()
+    set(RENUT_BUILD_STAMP_CODE_ONLY_VALUE 0)
+endif()
 add_custom_target(renut_build_stamp
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${RENUT_BUILD_STAMP_DIR}"
     COMMAND "${CMAKE_COMMAND}" "-DOUT=${RENUT_BUILD_STAMP_DIR}/build_stamp.h" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}/.."
-            "-DKIND=${RENUT_BUILD_KIND}" "-DNAME=${RENUT_GAME_NAME}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_stamp.cmake"
+            "-DKIND=${RENUT_BUILD_KIND}" "-DNAME=${RENUT_GAME_NAME}" "-DCODE_ONLY=${RENUT_BUILD_STAMP_CODE_ONLY_VALUE}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_stamp.cmake"
     BYPRODUCTS "${RENUT_BUILD_STAMP_DIR}/build_stamp.h"
     VERBATIM)
 add_dependencies(renut renut_build_stamp)
@@ -556,6 +741,9 @@ endif()
 option(BANJO_RENUT_RENDERER "Build Renut's native renderer in (banjo_renderer = renut)" ON)
 if(BANJO_RENUT_RENDERER)
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/banjo_renut_gpu.cmake")
+else()
+    enable_language(C)  # port 1057: the SDK's and the other libraries' C files; with the renderer in, plume's project() turns it on
+    target_sources(renut PRIVATE src/renut_off_stubs.cpp)  # port 1057: what the rest calls in the renderer's files
 endif()
 
 # pgr4-nx (2026-12-11, the user: "please add this" (blacklight_reswitch's LSFG frame generation), "this will be another
@@ -574,11 +762,35 @@ if(BANJO_RENUT_RENDERER AND PLUME_DEKO3D)
     target_include_directories(lsfg_deko3d PUBLIC "${_lsfg_dir}/include")
     target_compile_features(lsfg_deko3d PUBLIC cxx_std_20)
     target_link_libraries(banjo_renut_gpu PRIVATE lsfg_deko3d)
-    target_sources(banjo_renut_gpu PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/renut_engine/gpu/backend/lsfg_present.cpp")
+    target_sources(banjo_renut_gpu PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/renut_engine/gpu/backend/lsfg_present.cpp"
+        # Port 1210 (fh1-nx): the light form's generated frame, drawn at the present (gpu.cmake builds its shader).
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/renut_engine/gpu/backend/lsfg_light_draw.cpp")
     target_compile_definitions(banjo_renut_gpu PRIVATE RENUT_LSFG=1)
     # Link only: the game executable compiles nothing of it, so its compile commands (and the recompiled code's hour
     # of objects) stay as they were.
     target_link_libraries(renut PRIVATE "$<LINK_ONLY:lsfg_deko3d>")
+
+    # Port 1120 (nfsmw-nx, spacemarine-nx, evil_within-nx, dmc_devil-nx, mw3-nx, 2026-12-26; GPL-3.0-or-later): that cache
+    # made on the console from the player's own Lossless.dll (backend/lsfg_console_cache.h), for a player without the web
+    # installer's. SPIRV-Cross: thirdparty/spirv-cross/README-renut.md. OFF leaves all of it out of the NRO.
+    option(BANJO_LSFG_PREPARE "Switch: LSFG's shader cache can be made on the console" ON)
+    if(BANJO_LSFG_PREPARE)
+        set(_spirv_cross_dir "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/spirv-cross")
+        set(_lsfg_backend_dir "${CMAKE_CURRENT_SOURCE_DIR}/src/renut_engine/gpu/backend")
+        add_library(lsfg_prepare STATIC
+            "${_lsfg_backend_dir}/lsfg_dxbc.cpp" "${_lsfg_backend_dir}/lsfg_prepare.cpp"
+            "${_lsfg_backend_dir}/lsfg_translate.cpp"
+            "${_spirv_cross_dir}/spirv_cfg.cpp" "${_spirv_cross_dir}/spirv_cross.cpp"
+            "${_spirv_cross_dir}/spirv_cross_parsed_ir.cpp" "${_spirv_cross_dir}/spirv_glsl.cpp"
+            "${_spirv_cross_dir}/spirv_parser.cpp")
+        target_include_directories(lsfg_prepare PRIVATE "${_spirv_cross_dir}")
+        target_compile_features(lsfg_prepare PUBLIC cxx_std_20)
+        target_link_libraries(lsfg_prepare PUBLIC lsfg_deko3d)
+        target_sources(banjo_renut_gpu PRIVATE "${_lsfg_backend_dir}/lsfg_console_cache.cpp")
+        target_compile_definitions(banjo_renut_gpu PRIVATE RENUT_LSFG_PREPARE=1)
+        target_link_libraries(banjo_renut_gpu PRIVATE lsfg_prepare)
+        target_link_libraries(renut PRIVATE "$<LINK_ONLY:lsfg_prepare>")
+    endif()
 endif()
 
 # dmc_devil-nx (DMC-12; its docs/dmc_devil-notes.md: "app/CMakeLists.txt omitted renut_NTJobCode from -ffp-contract=off
@@ -698,6 +910,26 @@ option(SASRT_HOT_MERGED_STORES "Localized copies: merged unaligned vector stores
 option(SASRT_HOT_LR_ELIDE "The bulk copies (every shard): the link register's dead moves left out (REX_LR_MOVES_ELIDE)" OFF)
 option(SASRT_HOT_PREFETCH "Localized copies: a prefetch after a loop's next-pointer load (REX_PREFETCH_GUEST)" ON)
 option(SASRT_HOT_CARD_RUNS "The bulk copies (every shard): store cards marked per run of stores to a page" ON)
+# Port 914 (evil_within-nx dbd9f88a): the renderer's fast-pipeline table (a draw's pipeline found again by its hot key
+# from one frame to the next; renut_engine/gpu/render/draw.cpp kFastPipelines, in the banjo_renut_gpu target). 4096 = the
+# base's size (an entry is about 320 bytes: 4096 -> 1.3 MB of the heap, 16384 -> 5 MB). A scene with more than 4096
+# different pipelines a frame evicts them (the evil_within-nx peer uses 16384). A power of two, 512..65536; anything
+# else is refused (the default stays).
+set(RENUT_FAST_PIPELINES "4096" CACHE STRING "Renderer: entries of the fast-pipeline table (a power of two, 512..65536)")
+set(_fp_ok OFF)
+if(RENUT_FAST_PIPELINES MATCHES "^[0-9]+$" AND RENUT_FAST_PIPELINES GREATER_EQUAL 512 AND RENUT_FAST_PIPELINES LESS_EQUAL 65536)
+    math(EXPR _fp_bits "${RENUT_FAST_PIPELINES} & (${RENUT_FAST_PIPELINES} - 1)")
+    if(_fp_bits EQUAL 0)
+        set(_fp_ok ON)
+    endif()
+endif()
+if(_fp_ok)
+    if(NOT RENUT_FAST_PIPELINES EQUAL 4096 AND TARGET banjo_renut_gpu)
+        target_compile_definitions(banjo_renut_gpu PRIVATE RENUT_FAST_PIPELINES=${RENUT_FAST_PIPELINES})
+    endif()
+else()
+    message(WARNING "RENUT_FAST_PIPELINES=${RENUT_FAST_PIPELINES} is not a power of two from 512 to 65536: 4096 is used")
+endif()
 if(NOT SASRT_HOT_MERGED_STORES)
     target_compile_definitions(renut PRIVATE SASRT_HOT_MERGED_STORES_OFF)
 endif()
@@ -773,6 +1005,25 @@ endif()
 option(SASRT_HOT_GUARD_FORMS "Localized copies: the guard's logged forms (banjo_cpu_verify, banjo_hot_guard_*); default ON on the PC, OFF on the Switch" ${_sasrt_hot_guard_forms_default})
 if(NOT SASRT_HOT_GUARD_FORMS)
     set_property(SOURCE ${BANJO_HOT_SOURCES} APPEND PROPERTY COMPILE_DEFINITIONS BANJO_HOT_GUARD_FORMS=0)
+endif()
+#   - RENUT_TRUSTED_CALLS (batch 10, ideas 3603x / 3604x; NOT EXACT, OFF): the copies' virtual calls whose one target is known are made without
+#     looking at the object's class table (tools/trusted_calls.py says how sure each site is). 1: a class's function on its own object, the
+#     image's class tables agree; 2: any object, the image agrees; 3: the promotions' census alone. A call that is wrong all the same runs
+#     another class's function on the object: a crash or a strange object, at a place the census has not met. Only for a game whose whole
+#     play-through gave no "DIFFERENCE: trusted call" line in a build with RENUT_TRUSTED_CALLS_VERIFY=ON (the look is made, the call goes
+#     right, the site is named). A build with the guard forms always verifies.
+set(RENUT_TRUSTED_CALLS OFF CACHE STRING "NOT EXACT: virtual calls without the look: OFF, 1 (own object), 2 (the image agrees), 3 (the census alone)")
+set_property(CACHE RENUT_TRUSTED_CALLS PROPERTY STRINGS OFF 1 2 3)
+option(RENUT_TRUSTED_CALLS_VERIFY "Test builds: RENUT_TRUSTED_CALLS with the look, a wrong one named in the log" OFF)
+if(RENUT_TRUSTED_CALLS)
+    if(NOT RENUT_TRUSTED_CALLS MATCHES "^[123]$")
+        message(FATAL_ERROR "RENUT_TRUSTED_CALLS is ${RENUT_TRUSTED_CALLS}: OFF, 1, 2 or 3")
+    endif()
+    set_property(SOURCE ${BANJO_HOT_SOURCES} APPEND PROPERTY COMPILE_DEFINITIONS RENUT_TRUSTED_CALLS=${RENUT_TRUSTED_CALLS})
+    if(RENUT_TRUSTED_CALLS_VERIFY OR SASRT_HOT_GUARD_FORMS)
+        set_property(SOURCE ${BANJO_HOT_SOURCES} APPEND PROPERTY COMPILE_DEFINITIONS RENUT_TRUSTED_CALLS_VERIFY)
+    endif()
+    message(STATUS "renut: trusted virtual calls up to level ${RENUT_TRUSTED_CALLS} (RENUT_TRUSTED_CALLS, NOT EXACT)")
 endif()
 #   - RENUT_INTERLOCKED (game-code idea 207): the interlocked loops (lwarx; addi; stwcx.; bne-) as one pair of exclusives on
 #     the Switch (tools/interlocked.py, rex/ppc/interlocked.h). Never with the guard forms, whose bodies log each access.
@@ -889,6 +1140,9 @@ if(SASRT_HOT_IN_PLACE)
     endif()
 endif()
 message(STATUS "renut: localized copies in place ${SASRT_HOT_IN_PLACE} (SASRT_HOT_IN_PLACE)")
+if(REXGLUE_PLATFORM_SWITCH AND RENUT_FIXED_CTX AND NOT SASRT_HOT_IN_PLACE)  # the guard runs a copy on other registers
+    message(FATAL_ERROR "renut: copies behind hooks (SASRT_HOT_IN_PLACE OFF) need -DRENUT_FIXED_CTX=OFF (game-code idea 267)")
+endif()
 
 # sa2-nx's CPU rounds of 2026-10-12 (docs/enhancements.md, "sa2-nx's CPU rounds"): one switch back per post-codegen
 # step (tools/post_codegen.py). OFF compiles the statements as they were before the step, on every platform, so a PC
@@ -1096,13 +1350,39 @@ if(REXGLUE_PLATFORM_SWITCH)
         # The localized copies are game code too (sa2-nx: the same rule for that file).
         set_property(SOURCE ${BANJO_HOT_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -fomit-frame-pointer)
     endif()
+    # The user, 2026-12-26 ("Try it later"; from the Demon's Souls port's notes): the copies' functions and loops on 64-byte lines, these files only.
+    # A place in memory, the same instructions. OFF until a console run says it pays (each function can grow by up to 60 bytes, and the copies already
+    # miss the 48 KB instruction cache).
+    option(RENUT_HOT_ALIGN64 "Switch: the copied guest functions and their loops start on 64-byte lines" OFF)
+    if(RENUT_HOT_ALIGN64)
+        set_property(SOURCE ${BANJO_HOT_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -falign-functions=64 -falign-loops=64)
+    endif()
 endif()
+foreach(_banjo_target renut_recomp ${_renut_module_targets})  # game-code idea 267: the generated code (rex/ppc/fixed_ctx.h)
+    if(TARGET ${_banjo_target})
+        target_compile_definitions(${_banjo_target} PRIVATE REX_GUEST_TU=1)
+    endif()
+endforeach()
 foreach(_banjo_target renut_recomp renut ${_renut_module_targets})
     if(TARGET ${_banjo_target} AND _banjo_round_definitions)
         target_compile_definitions(${_banjo_target} PRIVATE ${_banjo_round_definitions})
     endif()
 endforeach()
 message(STATUS "banjo: sa2-nx's CPU rounds: definitions '${_banjo_round_definitions}'")
+# Port 1044 (spongebob-nx F11, Enslaved-NX F11): on the PC a game's other modules are shared libraries, which do not see the program's
+# counters and reports of the generated-code checks (src/cpu/banjo_codegen_checks.cpp): each gets its own, or it does not link. Whatever
+# DMC_MODULE_TARGET_FLAGS says. A game without other modules (Katamari): nothing.
+if(NOT REXGLUE_PLATFORM_SWITCH AND NOT REXGLUE_MODULE_LIBRARY_TYPE STREQUAL "STATIC")
+    get_property(_renut_check_targets GLOBAL PROPERTY REXGLUE_DLL_MODULE_TARGETS)
+    list(APPEND _renut_check_targets ${RENUT_MODULE_TARGETS})
+    list(REMOVE_DUPLICATES _renut_check_targets)
+    foreach(_renut_module ${_renut_check_targets})
+        if(TARGET ${_renut_module} AND NOT _renut_module MATCHES "^(renut|renut_recomp)$")
+            target_sources(${_renut_module} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/banjo_module_checks.cpp")
+        endif()
+    endforeach()
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/banjo_module_checks.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
 
 # banjo-nx (2026-11-19, the rebase; blur-nx's form, 2026-11-16): with BANJO_GENERATED_NO_TRAPPING_MATH, the files that
 # write the guest FPSCR (mtfsf and kin: the rounding mode) back to -ftrapping-math, tools/fp_env_files.py's list (a
@@ -1200,12 +1480,19 @@ if(REXGLUE_PLATFORM_SWITCH)
             "${CMAKE_CURRENT_SOURCE_DIR}/../sdk/src/ui/switch_perf.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/../sdk/src/core/exception_handler_switch.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/../sdk/src/core/fiber_switch.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../sdk/src/core/fixed_ctx_switch.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../sdk/src/core/library_calls_switch.cpp"  # (__wrap_ functions too, port 1489)
+            "${CMAKE_CURRENT_SOURCE_DIR}/../sdk/src/core/library_text_switch.cpp"  # (the same, port 1925)
+            "${CMAKE_CURRENT_SOURCE_DIR}/../sdk/src/audio/celt_short.cpp"  # (a __wrap_ function too, port 1681)
             "${CMAKE_CURRENT_SOURCE_DIR}/../sdk/src/core/quiet_calls_switch.cpp")
     endif()
     if(BANJO_SWITCH_LTO)
         set(_banjo_lto_compile -flto -fno-fat-lto-objects)
         set(_banjo_lto_link -flto=${BANJO_SWITCH_LTO_JOBS} -flto-partition=balanced -ffp-contract=off
                             -fno-strict-aliasing)
+        if(RENUT_FIXED_CTX)  # game-code idea 267: the link has to know the register before its first function (GCC 16)
+            list(APPEND _banjo_lto_link -ffixed-x27)
+        endif()
         if(BANJO_SWITCH_IPA_PTA)
             list(APPEND _banjo_lto_compile -fipa-pta)
             list(APPEND _banjo_lto_link -fipa-pta)
@@ -1224,7 +1511,7 @@ if(REXGLUE_PLATFORM_SWITCH)
         endforeach()
         target_link_options(renut PRIVATE ${_banjo_lto_link})
         if(_banjo_sdk_no_lto)  # port 89: after the targets' -flto, so it wins
-            set_property(SOURCE ${_banjo_sdk_no_lto} TARGET_DIRECTORY rexcore rexui APPEND PROPERTY COMPILE_OPTIONS
+            set_property(SOURCE ${_banjo_sdk_no_lto} TARGET_DIRECTORY rexcore rexui rexaudio APPEND PROPERTY COMPILE_OPTIONS
                          -fno-lto)
         endif()
         message(STATUS "banjo: Switch LTO (${BANJO_SWITCH_LTO_JOBS} jobs)")
@@ -1361,7 +1648,9 @@ target_sources(renut PRIVATE
 # image into the presenter output with it.
 target_include_directories(renut PRIVATE "${REXSDK_DIR}/src/ui/shaders")
 # blur-nx (2026-11-18, the game menu's font option): Dear ImGui's misc/fonts as byte arrays (game_menu_fonts.h). Their
-# licences: THIRD_PARTY_NOTICES.md.
+# licences: THIRD_PARTY_NOTICES.md. Port 1920: with Renut's renderer in the program they are app/src/game_menu_fonts_packed.h instead
+# (tools/pack_bytes.py: 259 KB of fonts in 121 KB).
+if(NOT BANJO_RENUT_RENDERER)
 set(_blur_menu_fonts_dir "${REXSDK_DIR}/thirdparty/imgui/misc/fonts")
 set(_blur_menu_fonts_text "// Made by app/CMakeLists.txt from ${_blur_menu_fonts_dir} (do not edit).\n#pragma once\n")
 foreach(_pair "kMenuFontProggyTiny:ProggyTiny.ttf" "kMenuFontRoboto:Roboto-Medium.ttf" "kMenuFontKarla:Karla-Regular.ttf"
@@ -1376,6 +1665,7 @@ foreach(_pair "kMenuFontProggyTiny:ProggyTiny.ttf" "kMenuFontRoboto:Roboto-Mediu
 endforeach()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/game_menu_fonts/game_menu_fonts.h" "${_blur_menu_fonts_text}")
 target_include_directories(renut PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/game_menu_fonts")
+endif()
 
 foreach(_dep imgui xxhash renderdoc)
     if(TARGET ${_dep})
@@ -1404,17 +1694,23 @@ if(REXGLUE_PLATFORM_SWITCH)
         set(_nxv_out "${CMAKE_CURRENT_BINARY_DIR}/nxvideo")
         file(MAKE_DIRECTORY "${_nxv_out}")
         set(_nxv_keep)
-        foreach(_s nxv_open nxv_decode nxv_flush nxv_close nxv_is_hw nxv_version nxv_stats nxv_options)
+        # Port 919: a libnx given as LIBNX_ROOT (the toolchain checks the same two files) is searched first.
+        set(_nxv_libnx_inc)
+        if(NOT "${LIBNX_ROOT}" STREQUAL "" AND NOT "${LIBNX_ROOT}" STREQUAL "${DEVKITPRO}/libnx"
+           AND EXISTS "${LIBNX_ROOT}/switch.specs" AND EXISTS "${LIBNX_ROOT}/lib/libnx.a")
+            set(_nxv_libnx_inc "-I${LIBNX_ROOT}/include")
+        endif()
+        foreach(_s nxv_open_with nxv_codec_hevc nxv_codec_h264 nxv_codec_wmv3 nxv_decode nxv_flush nxv_close nxv_is_hw nxv_version nxv_stats nxv_options)  # port 1494
             list(APPEND _nxv_keep "--keep-global-symbol=${_s}")
         endforeach()
         add_custom_command(OUTPUT "${_nxv_out}/nxvideo.o"
             COMMAND "${CMAKE_C_COMPILER}" -O2 -ffunction-sections -fdata-sections -march=armv8-a+crc+crypto
                     -mtune=cortex-a57 -mtp=soft -ftls-model=local-exec -fPIE -D__SWITCH__ -DNX -D_GNU_SOURCE
-                    "-I${_nxv_pl}/include" "-I${DEVKITPRO}/libnx/include" -c "${_nxv_src}/nxvideo.c" -o "${_nxv_out}/shim.o"
+                    "-I${_nxv_pl}/include" ${_nxv_libnx_inc} "-I${DEVKITPRO}/libnx/include" -c "${_nxv_src}/nxvideo.c" -o "${_nxv_out}/shim.o"
             COMMAND "${CMAKE_LINKER}" -r -o "${_nxv_out}/full.o" "${_nxv_out}/shim.o"
                     --start-group "${_nxv_pl}/lib/libavcodec.a" "${_nxv_pl}/lib/libavutil.a" --end-group
             COMMAND "${CMAKE_OBJCOPY}" ${_nxv_keep} "${_nxv_out}/full.o" "${_nxv_out}/nxvideo.o"
-            DEPENDS "${_nxv_src}/nxvideo.c" "${_nxv_src}/nxvideo.h"
+            DEPENDS "${_nxv_src}/nxvideo.c" "${_nxv_src}/nxvideo.h" "${_nxv_src}/nxvideo_less.h" "${_nxv_src}/qpel_one.h"
             COMMENT "nxvideo: FFmpeg 7.1 with nvtegra in one object, only nxv_* global"
             VERBATIM)
         set_source_files_properties("${_nxv_out}/nxvideo.o" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
@@ -1545,17 +1841,47 @@ if(REXGLUE_PLATFORM_SWITCH)
         string(REGEX MATCH "-T ([^ ]*\\.ld)" _renut_hot_match "${_renut_specs}")
         set(_renut_hot_in "${CMAKE_MATCH_1}")
         set(_renut_hot_out "${CMAKE_BINARY_DIR}/switch-hot.ld")
+        # Port 1469 (host code round, 2026-12-27; idea 6675): the destructors of global objects, which nothing on the Switch ever
+        # calls (tools/hot_data_ld.py says why), are not kept in the program. Not in a BOLT build, whose tools look for the list.
+        option(RENUT_NO_FINI_ARRAY "Switch: leave out the destructors of global objects, which never run there (exact)" ON)
+        set(_renut_hot_fini "")
+        if(RENUT_NO_FINI_ARRAY AND NOT RENUT_SWITCH_BOLT)
+            set(_renut_hot_fini --no-fini-array)
+        endif()
+        # Port 1562 (memory round 3, 2026-12-27): the functions the render thread runs in a frame (app/config/frame_code.txt, made by
+        # tools/hot_code.py) side by side in .text: it asks for them in one burst after a long wait (backend/cold_start.h). The same
+        # code, other addresses. Not in a BOLT or a pinned build, which lay the code out themselves.
+        option(RENUT_FRAME_CODE "Switch: the render thread's functions of app/config/frame_code.txt together in .text (exact)" ON)
+        set(_renut_hot_code "")
+        if(RENUT_FRAME_CODE AND NOT RENUT_SWITCH_BOLT AND NOT RENUT_PIN_HOT_CODE AND
+           EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/config/frame_code.txt")
+            set(_renut_hot_code --code "${CMAKE_CURRENT_SOURCE_DIR}/config/frame_code.txt")
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/config/frame_code.txt")
+        endif()
         if(Python3_EXECUTABLE AND _renut_hot_in AND NOT _renut_hot_in STREQUAL _renut_hot_out)
             string(REPLACE "%:getenv(DEVKITPRO /libnx/switch.ld)" "${DEVKITPRO}/libnx/switch.ld" _renut_hot_in "${_renut_hot_in}")
             execute_process(
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/hot_data_ld.py" --ld "${_renut_hot_in}"
-                        --list "${CMAKE_CURRENT_SOURCE_DIR}/config/hot_data.txt" --out "${_renut_hot_out}"
+                        --list "${CMAKE_CURRENT_SOURCE_DIR}/config/hot_data.txt" --out "${_renut_hot_out}" ${_renut_hot_fini}
+                        ${_renut_hot_code}
                 RESULT_VARIABLE _renut_hot_result OUTPUT_VARIABLE _renut_hot_text ERROR_VARIABLE _renut_hot_text
                 OUTPUT_STRIP_TRAILING_WHITESPACE)
             if(NOT _renut_hot_result EQUAL 0)
                 message(FATAL_ERROR "RENUT_HOT_DATA: ${_renut_hot_text}")
             endif()
-            string(REPLACE "${CMAKE_MATCH_0}" "-T ${_renut_hot_out}" _renut_specs "${_renut_specs}")
+            # Port 825 (tekken6-nx, 2026-12-14): a build folder with a space in its path ("S:/Proyectos/Tekken 6/...") split the
+            # specs' -T argument and ld read "S:/Proyectos/Tekken" as a script. The link runs in the build folder, so such a
+            # path is given by its name alone. RENUT_HOT_LD_BY_NAME=OFF: always the full path, as before. A path without a
+            # space is never changed.
+            option(RENUT_HOT_LD_BY_NAME "Switch: switch-hot.ld by name in switch.specs when the build folder's path has a space" ON)
+            set(_renut_hot_ref "${_renut_hot_out}")
+            if(RENUT_HOT_LD_BY_NAME AND _renut_hot_out MATCHES " ")
+                set(_renut_hot_ref "switch-hot.ld")
+            endif()
+            # (2026-12-19, SASRT's sync: the MATCHES above overwrites CMAKE_MATCH_0 with " ", and the REPLACE then put
+            # "-T switch-hot.ld" at every space of the specs: the link failed on a path with a space, port 825's own case.
+            # The REGEX MATCH's own result, the whole "-T <path>.ld", is what goes.)
+            string(REPLACE "${_renut_hot_match}" "-T ${_renut_hot_ref}" _renut_specs "${_renut_specs}")
             file(WRITE "${CMAKE_BINARY_DIR}/switch.specs" "${_renut_specs}")
             set_property(TARGET renut APPEND PROPERTY LINK_DEPENDS "${_renut_hot_out}")
             set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/config/hot_data.txt")
@@ -1617,10 +1943,11 @@ if(REXGLUE_PLATFORM_SWITCH)
     # 2026-11-24 (the user: "make nro 1.0.2"): version 1.0.2, the H.265 / Opus / LZ4-ZXC media, the installer's VFS
     # index, the DLC read in place and the collection screen's tile fix.
     # 2026-12-14 (the user): version 1.0.3, the same settings as 1.0.2 on the base's ports up to 765, trained anew.
+    # 2026-12-29 (the user): version 1.0.4, the base's ports up to 2080; no MSAA and CMAA2 by default, handheld and docked.
     rexglue_switch_add_nro(renut
         NAME "${RENUT_GAME_NAME}"  # port 193: set once, above
         AUTHOR "ChanseyIsTheBest"
-        VERSION "1.0.3"
+        VERSION "1.0.4"
         ${RENUT_ICON_ARG})
 endif()
 
@@ -1629,18 +1956,25 @@ endif()
 if(WIN32)
     target_compile_options(renut PRIVATE -gline-tables-only -gcodeview)
     target_link_options(renut PRIVATE "LINKER:/DEBUG:FULL")
+    # tabletennis-nx (2026-12-11): the renderer's library too, so a render-thread crash names its line.
+    if(TARGET banjo_renut_gpu)
+        target_compile_options(banjo_renut_gpu PRIVATE -gline-tables-only -gcodeview)
+    endif()
 endif()
 
 if(REXGLUE_PLATFORM_SWITCH AND NOT BANJO_SWITCH_DIAG_CENSUS)  # banjo-nx (2026-11-20), see the option above
-    if(NOT BANJO_SWITCH_DIAG_CENSUS_RENDERER)  # pgr4-nx (2026-12-10), see that option
+    if(NOT BANJO_SWITCH_DIAG_CENSUS_RENDERER AND TARGET banjo_renut_gpu)  # pgr4-nx (2026-12-10), see that option; port 1057: no target with BANJO_RENUT_RENDERER=OFF
         target_compile_definitions(banjo_renut_gpu PRIVATE RENUT_DIAG_CENSUS_OFF)
     endif()
     target_compile_definitions(renut PRIVATE RENUT_DIAG_CENSUS_OFF)
 endif()
 
 if(REXGLUE_PLATFORM_SWITCH AND BANJO_SWITCH_RENUT_DEBUG_INFO)
-    target_compile_options(banjo_renut_gpu PRIVATE -g)
-    target_compile_options(plume PRIVATE -g)
+    foreach(_renut_debug_target banjo_renut_gpu plume)
+        if(TARGET ${_renut_debug_target})
+            target_compile_options(${_renut_debug_target} PRIVATE -g)
+        endif()
+    endforeach()
     target_link_options(renut PRIVATE -g)  # LTO: the link writes the late debug info of the units compiled with -g
 endif()
 

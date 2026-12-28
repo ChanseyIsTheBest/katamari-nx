@@ -19,6 +19,7 @@
 #include <mutex>
 #include <vector>
 
+#include <rex/audio/xma/packet_walk.h>  // port 1475: kPacketInfo
 #include <rex/kernel.h>
 #include <rex/memory.h>
 #include <rex/thread.h>
@@ -216,6 +217,51 @@ inline void SetContextLoopFields(void* context_be, uint32_t loop_start, uint32_t
   }
 }
 
+// Port 775 (2026-12-14, from edge_of_time_nx 1.0.0, github.com/boraeskicioglu/edge_of_time_nx; its native/deko3d/xma_fields.h
+// is BSD 3-Clause): the bits 'mask' of a context's word set to value's with one atomic update, so what another thread
+// changes in the same word at that moment is kept. The game's calls and the decoder share a context's words: the decoder's
+// write offset and buffer valid flags, the game's read offset. xma_context_word_updates (xma_context.cpp).
+inline void UpdateContextWord(void* context_be, size_t index, uint32_t mask, uint32_t value) {
+  if (!mask || index >= sizeof(XMA_CONTEXT_DATA) / 4)
+    return;
+  std::atomic_ref<uint32_t> word(static_cast<uint32_t*>(context_be)[index]);
+  uint32_t old_be = word.load(std::memory_order_relaxed);
+  uint32_t new_be;
+  do {
+    new_be = rex::byte_swap((rex::byte_swap(old_be) & ~mask) | (value & mask));
+  } while (!word.compare_exchange_weak(old_be, new_be, std::memory_order_release, std::memory_order_relaxed));
+}
+
+// What a decode step changed, published: only the fields that differ from what it started with, each word at once, the
+// samples' write offset (word 0) last. A field the decoder did not change is the game's: its own change made during the
+// step stays. The output read offset is never written (the game's alone; port 57).
+inline void PublishDecodeProgress(void* context_be, const XMA_CONTEXT_DATA& before, const XMA_CONTEXT_DATA& after) {
+  uint32_t mask = 0;
+  if (before.input_buffer_read_offset != after.input_buffer_read_offset)
+    mask |= 0x03FFFFFFu;
+  if (before.error_status != after.error_status)
+    mask |= 0x1Fu << 26;
+  UpdateContextWord(context_be, 2, mask, after.input_buffer_read_offset | (uint32_t(after.error_status) << 26));
+  if (before.current_buffer != after.current_buffer)
+    UpdateContextWord(context_be, 4, 1u << 31, uint32_t(after.current_buffer) << 31);
+  if (before.output_buffer_valid && !after.output_buffer_valid)
+    UpdateContextWord(context_be, 1, 1u << 31, 0);
+  mask = 0;
+  if (before.input_buffer_0_valid && !after.input_buffer_0_valid)
+    mask |= 1u << 20;
+  if (before.input_buffer_1_valid && !after.input_buffer_1_valid)
+    mask |= 1u << 21;
+  if (before.loop_count != after.loop_count)
+    mask |= 0xFFu << 12;
+  if (before.output_buffer_write_offset != after.output_buffer_write_offset)
+    mask |= 0x1Fu << 27;
+  UpdateContextWord(context_be, 0, mask,
+                    (uint32_t(after.loop_count) << 12) | (uint32_t(after.output_buffer_write_offset) << 27));
+}
+
+// xma_context_word_updates (xma_context.cpp), read once.
+bool ContextWordUpdates();
+
 #pragma pack(push, 1)
 // XMA2WAVEFORMATEX
 struct Xma2ExtraData {
@@ -224,26 +270,17 @@ struct Xma2ExtraData {
 static_assert_size(Xma2ExtraData, 34);
 #pragma pack(pop)
 
-struct kPacketInfo {
-  uint8_t frame_count_ = 0;
-  uint8_t current_frame_ = 0;
-  uint32_t current_frame_size_ = 0;
-
-  bool isLastFrameInPacket() const {
-    return frame_count_ == 0 || current_frame_ == frame_count_ - 1;
-  }
-};
-
 static constexpr int kIdToSampleRate[4] = {24000, 32000, 44100, 48000};
 
 // blur-nx (2026-11-11, CPU batch 2): word w of the bitmap of enabled contexts (bit n: context 32w + n was last set
-// enabled). Only XmaContext::set_is_enabled writes it.
+// enabled). Only XmaContext::set_is_enabled, Work and XmaEnabledBits (port 1683: a kick's contexts, after their Enable) write it.
 uint32_t XmaEnabledWord(uint32_t word);
+void XmaEnabledBits(uint32_t word, uint32_t contexts);
 
 // blur-nx 1.0.2 (2026-11-26, GitHub issue #9; for every port with the frame cache): the XMA frame cache under memory
 // pressure. LimitXmaFrameCache caps it at 'percent' of banjo_xma_frame_cache_mb (100: the cvar alone) and evicts its
 // least answered nodes down to that at once; it returns the bytes freed. The memory governor (renut's
-// sasrt_memory_governor) calls it at its marks.
+// sasrt_memory_governor) calls it at its marks. Port 2028: renut_xma_cache_floor_mb is left in any case.
 size_t LimitXmaFrameCache(uint32_t percent);
 size_t XmaFrameCacheBytes();
 
@@ -295,16 +332,7 @@ class XmaContext {
   void SetEnabledBit();
   void ClearEnabledBit();
 
-  void SignalWorkDone() {
-    if (work_completion_event_) {
-      work_completion_event_->Set();
-    }
-  }
-  void WaitForWorkDone() {
-    if (work_completion_event_) {
-      rex::thread::Wait(work_completion_event_.get(), false);
-    }
-  }
+  // (Port 1683: the event that was set after each Work is gone, with its setter: nothing in the base waited for it.)
 
  private:
   static void SwapInputBuffer(XMA_CONTEXT_DATA* data);
@@ -312,7 +340,6 @@ class XmaContext {
   static int16_t GetPacketNumber(size_t size, size_t bit_offset);
   static uint32_t GetCurrentInputBufferSize(XMA_CONTEXT_DATA* data);
 
-  kPacketInfo GetPacketInfo(uint8_t* packet, uint32_t frame_offset);
   uint32_t GetAmountOfBitsToRead(uint32_t remaining_stream_bits, uint32_t frame_size);
   const uint8_t* GetNextPacket(XMA_CONTEXT_DATA* data, uint32_t next_packet_index,
                                uint32_t current_input_packet_count);
@@ -332,6 +359,8 @@ class XmaContext {
   void PreparePacket(uint32_t frame_size, uint32_t frame_padding);
   // pgr3-nx (2026-12-02): the frame by reference: one found written by something else is replaced (DecodePacket).
   bool DecodePacket(AVCodecContext* av_context, const AVPacket* av_packet, AVFrame*& av_frame);
+  // Port 1218 (fh1-nx): the packet in av_packet_ decoded into 'out' (xma_context.cpp).
+  bool DecodeSamples(AVCodecContext* av_context, AVFrame*& av_frame, bool stereo, uint8_t* out);
 
   void StoreContextMerged(const XMA_CONTEXT_DATA& data, const XMA_CONTEXT_DATA& initial_data,
                           uint8_t* context_ptr);
@@ -339,7 +368,6 @@ class XmaContext {
   static void ConvertFrame(const uint8_t** samples, bool is_two_channel, uint8_t* output_buffer);
 
   memory::Memory* memory_ = nullptr;
-  std::unique_ptr<rex::thread::Event> work_completion_event_;
 
   uint32_t id_ = 0;
   uint32_t guest_ptr_ = 0;
@@ -359,8 +387,6 @@ class XmaContext {
   AVCodecContext* av_context_ = nullptr;
   AVFrame* av_frame_ = nullptr;
 
-  // Packet data buffer (two packets worth for split frame handling)
-  std::array<uint8_t, kBytesPerPacketData * 2> input_buffer_;
   // First byte contains bit offset information
   // pgr3-nx (2026-12-02, the XMA worker's crash): the largest packet PreparePacket makes is the padding byte and 4097
   // data bytes (a 32,767-bit frame from bit 7 of its first byte; the array had 4096, so such a frame wrote one byte past
@@ -374,6 +400,7 @@ class XmaContext {
   // Output buffer tracking
   int32_t remaining_subframe_blocks_in_output_buffer_ = 0;
   uint8_t current_frame_remaining_subframes_ = 0;
+  bool output_zeroed_ = false;  // port 1029: since the last reset (xma_zero_output_on_reuse)
 
   // Loop subframe precision state
   uint8_t loop_frame_output_limit_ = 0;
@@ -393,6 +420,7 @@ class XmaContext {
   bool trace_stored_known_ = false;
   bool TraceOn();
   void NoteStored(const uint8_t* context_ptr);
+  void NoteStoredNow(const uint8_t* context_ptr);  // port 1475
 
   // banjo-nx (2026-10-27, #4 of the CPU-gap table: banjo_xma_frame_cache, xma_context.cpp, DecodeFrame). blur-nx
   // (2026-11-13, M-02 and M-09 of docs/cpu-moonshots-50-1113.md: cache v2, keyed by (format, previous packet,
@@ -430,7 +458,25 @@ class XmaContext {
   struct XmoState;
   XmoState* xmo_ = nullptr;
   int DecodeXmoFrame(const uint8_t* packet, uint32_t frame_offset, bool stereo);
-
+  // Port 1475 (host code round): what is not every frame's of DecodeXmoFrame, DecodeFrame and Decode (xma_context.cpp).
+  bool TakeXmoSound(uint32_t id);
+  void MakeXmoDecoder(int channels, uint32_t rate);
+  int SilentXmoFrame(uint32_t id, uint32_t packet_index, uint32_t frame_offset, bool found, bool stereo);
+  void PutXmoDecoder(uint64_t a, uint32_t unit);
+  void ChangeXmoForm(uint32_t unit);  // port 1684
+  void NextXmoPacket();
+  void VerifyXmoPacket(const uint8_t* samples, int n);
+  void SlowXmoFrame(uint64_t n0, uint64_t a, bool stereo);
+  bool DecodeForChainVerify(int prepared, bool stereo);
+  void NextInputPacket(XMA_CONTEXT_DATA* data, uint32_t next_packet_index, uint32_t packets);
+  static uint32_t JoinedFrameSize(const uint8_t* packet, const uint8_t* next_packet, uint32_t relative_offset);
+  int DecodeXmaFrame(XMA_CONTEXT_DATA* data, const uint8_t* packet, const uint8_t* second_half, uint32_t relative_offset, uint32_t frame_size);
+  void TraceChanges(const XMA_CONTEXT_DATA& data);
+  void TraceEnd(int what, const XMA_CONTEXT_DATA& data);
+  void TraceInputEnd(const XMA_CONTEXT_DATA& data, uint32_t packets, uint32_t start);
+  void StoreWholeContext(const XMA_CONTEXT_DATA& data, const XMA_CONTEXT_DATA& initial_data, uint8_t* context_ptr);
+  void TraceFrame(const XMA_CONTEXT_DATA& data, const kPacketInfo& info, int packet_index, uint32_t packets,
+                  bool loop_end);
 };
 
 }  // namespace rex::audio
